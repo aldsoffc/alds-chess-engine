@@ -1343,8 +1343,10 @@ const ENGINE_SOURCE = "/* Alds Chess Engine — self-contained JavaScript chess 
         overflow: hidden; user-select: none;
       }
       #${PANEL_ID}.tts-min #tts-body { display: none; }
-      #${PANEL_ID} #tts-rh { position: absolute; top: 0; left: 0; right: 0; height: 12px; cursor: ns-resize; z-index: 5; background: rgba(29,155,240,.18); }
-      #${PANEL_ID} #tts-rv { position: absolute; right: 0; top: 0; bottom: 0; width: 12px; cursor: ew-resize; z-index: 5; background: rgba(29,155,240,.18); }
+      #${PANEL_ID} #tts-rh { position: absolute; top: 0; left: 0; right: 0; height: 6px; cursor: ns-resize; z-index: 5; }
+      #${PANEL_ID} #tts-rh:hover { background: rgba(29,155,240,.18); }
+      #${PANEL_ID} #tts-rv { position: absolute; right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 5; }
+      #${PANEL_ID} #tts-rv:hover { background: rgba(29,155,240,.18); }
       #tts-head {
         display: flex; align-items: center; justify-content: space-between;
         padding: 10px 12px; background: #131c29; cursor: move;
