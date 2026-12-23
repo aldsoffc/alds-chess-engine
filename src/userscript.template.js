@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Alds Chess Engine — Chess.com
-// @namespace    https://github.com/tts/chesscom-engine
+// @namespace    https://github.com/aldsoffc/alds-chess-engine
 // @version      1.1.1
 // @description  Engine catur lokal (JavaScript) untuk chess.com: analisis posisi, panah langkah terbaik, dan auto-play.
-// @author       Alds
+// @author       Aldsoffc
 // @match        *://*.chess.com/*
 // @match        *://chess.com/*
 // @run-at       document-start
@@ -378,6 +378,8 @@
         overflow: hidden; user-select: none;
       }
       #${PANEL_ID}.tts-min #tts-body { display: none; }
+      #${PANEL_ID} #tts-rh { position: absolute; top: 0; left: 0; right: 0; height: 12px; cursor: ns-resize; z-index: 5; background: rgba(29,155,240,.18); }
+      #${PANEL_ID} #tts-rv { position: absolute; right: 0; top: 0; bottom: 0; width: 12px; cursor: ew-resize; z-index: 5; background: rgba(29,155,240,.18); }
       #tts-head {
         display: flex; align-items: center; justify-content: space-between;
         padding: 10px 12px; background: #131c29; cursor: move;
@@ -419,6 +421,9 @@
       }
       .tts-grid input[type="number"]:focus, .tts-grid select:focus { border-color: #1d9bf0; }
       .tts-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #1b2839; padding-top: 8px; }
+      #tts-top3 { padding: 0 12px 12px; font-size: 11px; color: #8ea5c0; }
+      #tts-top3 .tts-top3-title { color: #6f85a0; text-transform: uppercase; letter-spacing: .8px; font-size: 10px; margin-bottom: 3px; }
+      #tts-top3 .tts-top3-item { padding: 1px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
       #tts-redo { background: #17283c; color: #b8d4f1; border: 1px solid #2a425d; border-radius: 7px; padding: 5px 9px; font-size: 11px; cursor: pointer; }
       #tts-redo:hover { background: #203a56; color: #fff; }
       #tts-debug { color: #5d7290; font-size: 10px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -449,6 +454,7 @@
           <div id="tts-best" class="tts-wait">–</div>
           <div class="tts-meta"><span id="tts-eval">eval –</span><span id="tts-depth">depth –</span></div>
         </div>
+        <div id="tts-top3"></div>
         <div class="tts-grid">
           <label class="tts-check"><input type="checkbox" id="tts-auto"> Auto-play</label>
           <label>Warna <select id="tts-color">
@@ -463,7 +469,9 @@
           <button id="tts-redo">Analisis ulang</button>
           <span id="tts-debug">—</span>
         </div>
-      </div>`;
+      </div>
+      <div id="tts-rh"></div>
+      <div id="tts-rv"></div>`;
     document.body.appendChild(panel);
 
     el = {
@@ -481,7 +489,8 @@
       redo: panel.querySelector('#tts-redo'),
       debug: panel.querySelector('#tts-debug'),
       min: panel.querySelector('#tts-min'),
-      head: panel.querySelector('#tts-head')
+      head: panel.querySelector('#tts-head'),
+      top3: panel.querySelector('#tts-top3')
     };
 
     el.auto.checked = settings.autoPlay;
@@ -578,6 +587,65 @@
       }, { passive: false });
       document.addEventListener('touchend', dragEnd);
       document.addEventListener('touchcancel', dragEnd);
+    }
+
+    // Resize panel lewat dua handle: .tts-rh (batas atas) dan .tts-rv (batas kanan).
+    const MIN_W = 180, MIN_H = 120;
+    let rsz = null;
+    function rszStart(clientX, clientY, handle) {
+      const r = el.panel.getBoundingClientRect();
+      rsz = { handle: handle, startW: r.width, startH: r.height, startX: clientX, startY: clientY, left: r.left, top: r.top };
+    }
+    function rszMove(clientX, clientY) {
+      if (!rsz) return;
+      const dx = clientX - rsz.startX;
+      const dy = clientY - rsz.startY;
+      if (rsz.handle === 'rh') {
+        const h = clamp(rsz.startH + dy, MIN_H, Math.max(MIN_H, window.innerHeight - rsz.top));
+        el.panel.style.height = h + 'px';
+      } else {
+        const w = clamp(rsz.startW + dx, MIN_W, Math.max(MIN_W, window.innerWidth - rsz.left));
+        el.panel.style.width = w + 'px';
+      }
+      const wNow = parseFloat(el.panel.style.width) || el.panel.offsetWidth;
+      const hNow = parseFloat(el.panel.style.height) || el.panel.offsetHeight;
+      const maxL = Math.max(0, window.innerWidth - wNow);
+      const maxT = Math.max(0, window.innerHeight - hNow);
+      let left = clamp(rsz.left, 0, maxL);
+      let top = clamp(rsz.top, 0, maxT);
+      el.panel.style.left = left + 'px';
+      el.panel.style.top = top + 'px';
+    }
+    function rszEnd() { rsz = null; }
+    if (window.PointerEvent) {
+      el.panel.querySelector('#tts-rh').addEventListener('pointerdown', function (ev) {
+        if (isDragBlocked(ev.target)) return;
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        rszStart(ev.clientX, ev.clientY, 'rh');
+        ev.preventDefault();
+      });
+      el.panel.querySelector('#tts-rv').addEventListener('pointerdown', function (ev) {
+        if (isDragBlocked(ev.target)) return;
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        rszStart(ev.clientX, ev.clientY, 'rv');
+        ev.preventDefault();
+      });
+      document.addEventListener('pointermove', function (ev) { rszMove(ev.clientX, ev.clientY); });
+      document.addEventListener('pointerup', rszEnd);
+      document.addEventListener('pointercancel', rszEnd);
+    } else {
+      el.panel.querySelector('#tts-rh').addEventListener('mousedown', function (ev) {
+        if (isDragBlocked(ev.target)) return;
+        rszStart(ev.clientX, ev.clientY, 'rh');
+        ev.preventDefault();
+      });
+      el.panel.querySelector('#tts-rv').addEventListener('mousedown', function (ev) {
+        if (isDragBlocked(ev.target)) return;
+        rszStart(ev.clientX, ev.clientY, 'rv');
+        ev.preventDefault();
+      });
+      document.addEventListener('mousemove', function (ev) { rszMove(ev.clientX, ev.clientY); });
+      document.addEventListener('mouseup', rszEnd);
     }
 
     // Jaga panel tetap di dalam layar kalau HP diputar / ukuran viewport berubah.
@@ -899,6 +967,32 @@
     }, 25);
   }
 
+  function renderTop3(fen, turn) {
+    if (!el.top3) return;
+    const box = el.top3;
+    box.innerHTML = '';
+    if (!fen) return;
+    let items = [];
+    try {
+      if (!fallbackEngine) fallbackEngine = new window.ChessEngine({ ttSize: 1 << 18 });
+      items = fallbackEngine.topMoves(fen, { depth: (settings.depth > 0 ? settings.depth : 4) }, 3);
+    } catch (err) {
+      box.textContent = 'Top3 gagal';
+      return;
+    }
+    if (!items || !items.length) { box.textContent = 'Tidak ada langkah'; return; }
+    let html = '<div class="tts-top3-title">Top 3</div>';
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      let sc = it.score;
+      if (turn === 'b') sc = -sc;
+      const v = sc / 100;
+      const s = v > 0 ? '+' + v.toFixed(2) : v.toFixed(2);
+      html += '<div class="tts-top3-item">' + (i + 1) + '. ' + it.move + ' ' + s + '</div>';
+    }
+    box.innerHTML = html;
+  }
+
   function requestAnalysis(state) {
     const id = ++reqSeq;
     const req = {
@@ -914,6 +1008,7 @@
     analyzedFen = '';
     lastResult = null;
     setHero('…', null, state.turn);
+    if (el.top3) el.top3.innerHTML = '';
     if (el.best) el.best.className = 'tts-wait';
     setStatus('Menganalisis posisi…', 'loading');
     if (worker && !workerBroken) {
@@ -962,6 +1057,7 @@
     }
     renderArrow(result.bestMove, st);
     setStatus('Terbaik: ' + result.bestMove + ' • depth ' + result.depth, 'ok');
+    renderTop3(st.fen, st.turn);
     if (settings.autoPlay && st.fen !== lastAutoMovedFen) scheduleAutoPlay(st, result.bestMove);
   }
 
@@ -989,6 +1085,7 @@
           lastArrow = null;
           currentReq = null;
           analyzing = false;
+          if (el.top3) el.top3.innerHTML = '';
           clearArrow();
           resetHero();
         }

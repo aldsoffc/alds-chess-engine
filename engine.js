@@ -927,6 +927,29 @@
       }
       return nodes;
     }
+
+    // Top-N suggestions: mengembalikan N langkah terbaik (dari N=3 default)
+    // dengan skor masing-masing. Skor dihitung dengan search mendalam di depth-1
+    // setelah tiap langkah (full window), jadi urutannya benar-benar.
+    topMoves(fen, opts = {}, n = 3) {
+      this.loadFen(fen);
+      this.stopped = false;
+      this.deadline = Infinity;
+      const depth = (opts && opts.depth && opts.depth > 0) ? opts.depth : 4;
+      const rootMoves = this.generateLegalMoves();
+      const scored = [];
+      for (let i = 0; i < rootMoves.length; i++) {
+        const m = rootMoves[i];
+        this._make(m);
+        let val = 0;
+        if (!this.stopped) val = this.negamax(depth - 1, -INF, INF);
+        this._unmake();
+        if (this.stopped) break;
+        scored.push({ move: moveToUci(m), score: -val });
+      }
+      scored.sort((a, b) => b.score - a.score);
+      return scored.slice(0, n);
+    }
   }
 
   ChessEngine.WHITE = WHITE;
