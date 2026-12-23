@@ -1,0 +1,15 @@
+{
+  "name": "alds-chess-engine",
+  "version": "1.1.1",
+  "private": true,
+  "description": "Engine catur JavaScript lokal + userscript overlay/auto-play untuk chess.com",
+  "main": "engine.js",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node analyze.js --perft",
+    "test:smoke": "node test/smoke.js",
+    "serve": "node serve.js",
+    "apk": "bash android/build-apk.sh",
+    "analyze": "node analyze.js"
+  }
+}
