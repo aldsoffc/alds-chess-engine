@@ -25,7 +25,7 @@
 ## ✨ Fitur
 
 - **Analisis langsung di papan chess.com** — langkah terbaik muncul otomatis saat kamu bermain atau membuka papan analisis.
-- **3 saran langkah + panah berwarna** — tiap analisis menampilkan 3 saran langkah terbaik beserta skornya plus panah di papan: langkah terbaik biru, kedua kuning, ketiga (blunder) merah. Kalau cuma ada 2 saran: biru + merah; kalau cuma 1: biru.
+- **3 saran langkah + panah berwarna** — tiap analisis menampilkan 3 saran langkah terbaik di papan, langkah terbaik: biru
 - **Panel overlay yang rapi** — menampilkan langkah terbaik, nilai evaluasi, kedalaman pencarian, dan kecepatan analisis.
 - **Auto-play opsional** — aktifkan kalau mau engine langsung menjalankan langkah saat giliranmu.
 - **Bisa digeser dan diringkas** — panel bisa dipindah sesuka hati lewat header, dan otomatis mulai ringkas di layar HP.
