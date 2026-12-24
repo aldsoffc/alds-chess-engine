@@ -1757,18 +1757,11 @@ const ENGINE_SOURCE = "/* Alds Chess Engine — self-contained JavaScript chess 
     let out = '<defs>';
     out += '<marker id="' + markerId + '" viewBox="0 0 10 10" refX="8" refY="5" ' +
       'markerWidth="4.2" markerHeight="4.2" orient="auto">' +
-      '<path d="M0,0 L10,5 L0,10 z" fill="' + color + '"' +
-      ((opts && opts.glow) ? ' filter="url(#tts-glow)"' : '') + '/></marker>';
-    if (opts && opts.glow) {
-      out += '<filter id="tts-glow"><feGaussianBlur stdDeviation="2.5" result="blur"/>' +
-        '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
-    }
+      '<path d="M0,0 L10,5 L0,10 z" fill="' + color + '"/></marker>';
     out += '</defs>';
-    let line = '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" ' +
+    const line = '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" ' +
       'stroke="' + color + '" stroke-width="' + stroke + '" stroke-linecap="round" ' +
-      'opacity="0.95" marker-end="url(#' + markerId + ')"';
-    if (opts && opts.glow) line += ' filter="url(#tts-glow)"';
-    line += '/>';
+      'opacity="0.95" marker-end="url(#' + markerId + ')"' + '/>';
     return out + line;
   }
 
@@ -1790,16 +1783,17 @@ const ENGINE_SOURCE = "/* Alds Chess Engine — self-contained JavaScript chess 
     return svg;
   }
 
-  // Render arrows for the top-3 suggestions:
-  // 1st (best) = blue + glowing, 2nd = yellow, 3rd (blunder) = red.
+  // Render arrows for the suggestions: best = blue, middle = yellow, worst = red.
+  // 1 saran -> biru; 2 saran -> biru + merah; 3 saran -> biru + kuning + merah.
   function renderTop3Arrows(st, items) {
     if (!st || !st.fen) { clearArrow(); return; }
     if (!items || !items.length) items = computeTop3(st.fen, st.turn);
     if (!items || !items.length) { clearArrow(); return; }
     let markup = '';
-    for (let i = 0; i < items.length; i++) {
-      const color = i === 0 ? '#3b9eff' : (i === 1 ? '#ffd166' : '#ff5a5a');
-      const m = arrowMarkup(items[i].move, st, { color: color, glow: i === 0, idx: i });
+    const n = items.length;
+    for (let i = 0; i < n; i++) {
+      const color = i === 0 ? '#3b9eff' : (i === n - 1 ? '#ff5a5a' : '#ffd166');
+      const m = arrowMarkup(items[i].move, st, { color: color, idx: i });
       if (m) markup += m;
     }
     if (!markup) { clearArrow(); return; }
