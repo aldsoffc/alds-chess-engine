@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/versi-1.1.2-22e584?style=flat-square" alt="versi">
+  <img src="https://img.shields.io/badge/versi-1.1.3-22e584?style=flat-square" alt="versi">
   <img src="https://img.shields.io/github/v/release/aldsoffc/alds-chess-engine?style=flat-square&color=22e584" alt="rilis">
   <img src="https://img.shields.io/badge/platform-Android-0d1117?style=flat-square" alt="platform">
   <img src="https://img.shields.io/badge/status-aktif-22e584?style=flat-square" alt="status">
@@ -29,6 +29,7 @@
 - **Panel overlay yang rapi** — menampilkan langkah terbaik, nilai evaluasi, kedalaman pencarian, dan kecepatan analisis.
 - **Auto-play opsional** — aktifkan kalau mau engine langsung menjalankan langkah saat giliranmu.
 - **Bisa digeser dan diringkas** — panel bisa dipindah sesuka hati lewat header, dan otomatis mulai ringkas di layar HP.
+- **Update otomatis di dalam app** — sejak 1.1.3 aplikasi ngecek rilis terbaru di GitHub saat dibuka, tinggal tap **Update sekarang** buat download & pasang APK baru (nggak perlu install manual / pindah ke browser).
 - **Deteksi warna otomatis** — engine menyesuaikan saat kamu bermain sebagai putih atau hitam (bisa juga diatur manual).
 - **Privasi aman** — semua analisis dihitung di HP kamu sendiri, tanpa mengirim posisi permainan ke server luar.
 
@@ -38,7 +39,7 @@
 
 | Platform | File | Keterangan |
 |---|---|---|
-| **Android** | [**`chesscom-engine.apk`**](https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/chesscom-engine.apk) | Versi 1.1.2 · ±490 KB · Android 7.0 ke atas · [semua rilis](https://github.com/aldsoffc/alds-chess-engine/releases) |
+| **Android** | [**`chesscom-engine.apk`**](https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/chesscom-engine.apk) | Versi 1.1.3 · ±490 KB · Android 7.0 ke atas · [semua rilis](https://github.com/aldsoffc/alds-chess-engine/releases) |
 
 ---
 
@@ -51,7 +52,9 @@
 5. Panel **Alds Chess Engine** akan muncul otomatis. Tap `+` untuk membuka kontrol panel.
 
 > Kalau login lewat Google ditolak di aplikasi, gunakan login **email & password**.
-> Update dari versi lama (termasuk **1.1.1 → 1.1.2**) cukup install APK baru di atas versi lama — package & signing key sama dan versionCode naik, jadi **nggak perlu hapus aplikasi**; data dan login nggak hilang.
+> **Update manual (sekali) ke 1.1.3:** install APK 1.1.3 di atas versi lama — package & signing key sama dan versionCode naik, jadi **nggak perlu hapus aplikasi**; data dan login nggak hilang.
+>
+> Setelah pakai **1.1.3**, update berikutnya (1.1.4 ke atas) tinggal lewat dialog **Update tersedia** di dalam aplikasi: tap **Update sekarang** → izinkan **Install unknown apps** untuk Alds Chess Engine sekali → tap **Install**. Nggak perlu download manual lagi.
 
 ---
 
@@ -66,6 +69,19 @@
 | **3 Saran** | Daftar 3 langkah terbaik + skor; panah di papan ikut diwarnai (biru = terbaik, kuning = kedua, merah = blunder). |
 | **Analisis ulang** | Paksa analisis ulang posisi yang sedang tampil. |
 | **Header panel** | Tekan dan geser untuk memindahkan panel ke posisi lain. |
+
+---
+
+## 🔄 Update Otomatis
+
+Sejak versi **1.1.3**, aplikasi mengecek rilis terbaru di GitHub setiap kali dibuka.
+
+1. Kalau ada versi baru, muncul dialog **Update tersedia: vX.Y.Z**.
+2. Tap **Update sekarang** — APK diunduh ke cache aplikasi.
+3. Kalau diminta, izinkan **Install unknown apps** untuk **Alds Chess Engine** (cukup sekali), lalu kembali ke aplikasi.
+4. Installer Android muncul → tap **Install**. Data & login tetap aman karena package dan signing key sama.
+
+> Update pertama ke 1.1.3 masih manual (install APK 1.1.3 di atas versi lama). Setelah itu update berikutnya otomatis dari dalam aplikasi.
 
 ---
 

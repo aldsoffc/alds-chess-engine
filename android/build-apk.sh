@@ -50,8 +50,8 @@ run_tool "$BT/aapt2" link \
   --java "$BUILD/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 34 \
-  --version-code 5 \
-  --version-name 1.1.2
+  --version-code 6 \
+  --version-name 1.1.3
 
 echo "[2/6] javac"
 find "$ANDROID_DIR/src" "$BUILD/gen" -name '*.java' | sort > "$BUILD/sources.txt"
