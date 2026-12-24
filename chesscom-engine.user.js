@@ -1343,10 +1343,12 @@ const ENGINE_SOURCE = "/* Alds Chess Engine — self-contained JavaScript chess 
         overflow: hidden; user-select: none;
       }
       #${PANEL_ID}.tts-min #tts-body { display: none; }
-      #${PANEL_ID} #tts-rh { position: absolute; top: 0; left: 0; right: 0; height: 6px; cursor: ns-resize; z-index: 5; }
+      #${PANEL_ID} #tts-rh { position: absolute; top: 0; left: 0; right: 0; height: 6px; cursor: ns-resize; z-index: 5; touch-action: none; }
       #${PANEL_ID} #tts-rh:hover { background: rgba(29,155,240,.18); }
-      #${PANEL_ID} #tts-rv { position: absolute; right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 5; }
+      #${PANEL_ID} #tts-rv { position: absolute; right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 5; touch-action: none; }
       #${PANEL_ID} #tts-rv:hover { background: rgba(29,155,240,.18); }
+      #${PANEL_ID}.tts-min { height: auto !important; }
+      #${PANEL_ID}.tts-min #tts-rh, #${PANEL_ID}.tts-min #tts-rv { display: none; }
       #tts-head {
         display: flex; align-items: center; justify-content: space-between;
         padding: 10px 12px; background: #131c29; cursor: move;
@@ -1556,59 +1558,78 @@ const ENGINE_SOURCE = "/* Alds Chess Engine — self-contained JavaScript chess 
       document.addEventListener('touchcancel', dragEnd);
     }
 
-    // Resize panel lewat dua handle: .tts-rh (batas atas) dan .tts-rv (batas kanan).
+    // Resize panel lewat dua handle: #tts-rh (batas atas -> tinggi) dan #tts-rv (batas kanan -> lebar).
     const MIN_W = 180, MIN_H = 120;
     let rsz = null;
-    function rszStart(clientX, clientY, handle) {
+    function rszStart(clientX, clientY, handle, elHandle, pointerId) {
       const r = el.panel.getBoundingClientRect();
-      rsz = { handle: handle, startW: r.width, startH: r.height, startX: clientX, startY: clientY, left: r.left, top: r.top };
+      rsz = {
+        handle: handle,
+        startW: r.width, startH: r.height,
+        startX: clientX, startY: clientY,
+        left: r.left, top: r.top, right: r.right, bottom: r.bottom
+      };
+      // Kunci posisi ke kiri/atas biar nggak loncat antara anchor right/bottom dan left/top.
+      el.panel.style.left = r.left + 'px';
+      el.panel.style.top = r.top + 'px';
+      el.panel.style.right = 'auto';
+      el.panel.style.bottom = 'auto';
+      el.panel.style.width = r.width + 'px';
+      el.panel.style.height = r.height + 'px';
+      if (elHandle && pointerId != null) {
+        try { elHandle.setPointerCapture(pointerId); } catch (_) {}
+      }
     }
     function rszMove(clientX, clientY) {
       if (!rsz) return;
       const dx = clientX - rsz.startX;
       const dy = clientY - rsz.startY;
       if (rsz.handle === 'rh') {
-        const h = clamp(rsz.startH + dy, MIN_H, Math.max(MIN_H, window.innerHeight - rsz.top));
+        // Tarik batas atas: sisi bawah tetap, tinggi ikut jari.
+        const maxH = Math.max(MIN_H, Math.min(rsz.bottom, window.innerHeight));
+        const h = clamp(rsz.startH - dy, MIN_H, maxH);
         el.panel.style.height = h + 'px';
+        el.panel.style.top = (rsz.bottom - h) + 'px';
       } else {
-        const w = clamp(rsz.startW + dx, MIN_W, Math.max(MIN_W, window.innerWidth - rsz.left));
+        // Tarik batas kanan: sisi kiri tetap, lebar ikut jari.
+        const maxW = Math.max(MIN_W, window.innerWidth - rsz.left - 4);
+        const w = clamp(rsz.startW + dx, MIN_W, maxW);
         el.panel.style.width = w + 'px';
+        el.panel.style.left = rsz.left + 'px';
       }
-      const wNow = parseFloat(el.panel.style.width) || el.panel.offsetWidth;
-      const hNow = parseFloat(el.panel.style.height) || el.panel.offsetHeight;
-      const maxL = Math.max(0, window.innerWidth - wNow);
-      const maxT = Math.max(0, window.innerHeight - hNow);
-      let left = clamp(rsz.left, 0, maxL);
-      let top = clamp(rsz.top, 0, maxT);
-      el.panel.style.left = left + 'px';
-      el.panel.style.top = top + 'px';
     }
     function rszEnd() { rsz = null; }
     if (window.PointerEvent) {
-      el.panel.querySelector('#tts-rh').addEventListener('pointerdown', function (ev) {
+      const rh = el.panel.querySelector('#tts-rh');
+      const rv = el.panel.querySelector('#tts-rv');
+      rh.addEventListener('pointerdown', function (ev) {
         if (isDragBlocked(ev.target)) return;
         if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-        rszStart(ev.clientX, ev.clientY, 'rh');
+        rszStart(ev.clientX, ev.clientY, 'rh', rh, ev.pointerId);
         ev.preventDefault();
       });
-      el.panel.querySelector('#tts-rv').addEventListener('pointerdown', function (ev) {
+      rv.addEventListener('pointerdown', function (ev) {
         if (isDragBlocked(ev.target)) return;
         if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-        rszStart(ev.clientX, ev.clientY, 'rv');
+        rszStart(ev.clientX, ev.clientY, 'rv', rv, ev.pointerId);
         ev.preventDefault();
       });
-      document.addEventListener('pointermove', function (ev) { rszMove(ev.clientX, ev.clientY); });
+      document.addEventListener('pointermove', function (ev) {
+        if (!rsz) return;
+        if (ev.pointerType === 'mouse' && ev.buttons === 0) { rsz = null; return; }
+        rszMove(ev.clientX, ev.clientY);
+      }, { passive: false });
       document.addEventListener('pointerup', rszEnd);
       document.addEventListener('pointercancel', rszEnd);
     } else {
       el.panel.querySelector('#tts-rh').addEventListener('mousedown', function (ev) {
         if (isDragBlocked(ev.target)) return;
-        rszStart(ev.clientX, ev.clientY, 'rh');
+        rszStart(ev.clientX, ev.clientY, 'rh', null, null);
         ev.preventDefault();
       });
       el.panel.querySelector('#tts-rv').addEventListener('mousedown', function (ev) {
         if (isDragBlocked(ev.target)) return;
-        rszStart(ev.clientX, ev.clientY, 'rv');
+        rszStart(ev.clientX, ev.clientY, 'rv', null, null);
         ev.preventDefault();
       });
       document.addEventListener('mousemove', function (ev) { rszMove(ev.clientX, ev.clientY); });
@@ -1705,27 +1726,23 @@ const ENGINE_SOURCE = "/* Alds Chess Engine — self-contained JavaScript chess 
     if (svg) svg.innerHTML = '';
   }
 
-  function renderArrow(uci, state) {
-    if (!uci || uci.length < 4 || !state) return;
-    const rect = state.board && state.board.getBoundingClientRect ? state.board.getBoundingClientRect() : state.rect;
-    if (!rect || rect.width < 40 || rect.height < 40) return;
-    let svg = document.getElementById(ARROW_ID);
-    if (!svg) {
-      svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.id = ARROW_ID;
-      document.body.appendChild(svg);
+  function arrowRect(state) {
+    if (state && state.board && state.board.getBoundingClientRect) {
+      return state.board.getBoundingClientRect();
     }
-    svg.style.left = rect.left + 'px';
-    svg.style.top = rect.top + 'px';
-    svg.style.width = rect.width + 'px';
-    svg.style.height = rect.height + 'px';
-    svg.setAttribute('viewBox', '0 0 ' + rect.width + ' ' + rect.height);
+    return state ? state.rect : null;
+  }
 
+  // Build SVG markup for one suggestion arrow.
+  // opts: { color, glow, idx }
+  function arrowMarkup(uci, state, opts) {
+    if (!uci || uci.length < 4 || !state) return null;
+    const rect = arrowRect(state);
+    if (!rect || rect.width < 40 || rect.height < 40) return null;
     const flipped = state.flipped;
     const a = squareToView(uci.slice(0, 2), flipped);
     const b = squareToView(uci.slice(2, 4), flipped);
-    if (!a || !b) { svg.innerHTML = ''; return; }
-
+    if (!a || !b) return null;
     const sw = rect.width / 8, sh = rect.height / 8;
     const x1 = (a.col + 0.5) * sw, y1 = (a.row + 0.5) * sh;
     let x2 = (b.col + 0.5) * sw, y2 = (b.row + 0.5) * sh;
@@ -1735,15 +1752,60 @@ const ENGINE_SOURCE = "/* Alds Chess Engine — self-contained JavaScript chess 
     x2 -= (dx / len) * shorten;
     y2 -= (dy / len) * shorten;
     const stroke = Math.max(5, Math.min(sw, sh) * 0.11);
-    const color = '#22e584';
-    svg.innerHTML =
-      '<defs><marker id="tts-arrow-head" viewBox="0 0 10 10" refX="8" refY="5" ' +
+    const color = (opts && opts.color) ? opts.color : '#22e584';
+    const markerId = 'tts-arrow-head-' + ((opts && opts.idx) ? opts.idx : 0);
+    let out = '<defs>';
+    out += '<marker id="' + markerId + '" viewBox="0 0 10 10" refX="8" refY="5" ' +
       'markerWidth="4.2" markerHeight="4.2" orient="auto">' +
-      '<path d="M0,0 L10,5 L0,10 z" fill="' + color + '"/></marker></defs>' +
-      '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" ' +
+      '<path d="M0,0 L10,5 L0,10 z" fill="' + color + '"' +
+      ((opts && opts.glow) ? ' filter="url(#tts-glow)"' : '') + '/></marker>';
+    if (opts && opts.glow) {
+      out += '<filter id="tts-glow"><feGaussianBlur stdDeviation="2.5" result="blur"/>' +
+        '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
+    }
+    out += '</defs>';
+    let line = '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" ' +
       'stroke="' + color + '" stroke-width="' + stroke + '" stroke-linecap="round" ' +
-      'opacity="0.88" marker-end="url(#tts-arrow-head)"/>';
-    lastArrow = { uci: uci, fen: state.fen };
+      'opacity="0.95" marker-end="url(#' + markerId + ')"';
+    if (opts && opts.glow) line += ' filter="url(#tts-glow)"';
+    line += '/>';
+    return out + line;
+  }
+
+  function ensureArrowSvg(state) {
+    let svg = document.getElementById(ARROW_ID);
+    if (!svg) {
+      svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.id = ARROW_ID;
+      document.body.appendChild(svg);
+    }
+    const rect = arrowRect(state);
+    if (rect && rect.width >= 40 && rect.height >= 40) {
+      svg.style.left = rect.left + 'px';
+      svg.style.top = rect.top + 'px';
+      svg.style.width = rect.width + 'px';
+      svg.style.height = rect.height + 'px';
+      svg.setAttribute('viewBox', '0 0 ' + rect.width + ' ' + rect.height);
+    }
+    return svg;
+  }
+
+  // Render arrows for the top-3 suggestions:
+  // 1st (best) = blue + glowing, 2nd = yellow, 3rd (blunder) = red.
+  function renderTop3Arrows(st, items) {
+    if (!st || !st.fen) { clearArrow(); return; }
+    if (!items || !items.length) items = computeTop3(st.fen, st.turn);
+    if (!items || !items.length) { clearArrow(); return; }
+    let markup = '';
+    for (let i = 0; i < items.length; i++) {
+      const color = i === 0 ? '#3b9eff' : (i === 1 ? '#ffd166' : '#ff5a5a');
+      const m = arrowMarkup(items[i].move, st, { color: color, glow: i === 0, idx: i });
+      if (m) markup += m;
+    }
+    if (!markup) { clearArrow(); return; }
+    const svg = ensureArrowSvg(st);
+    svg.innerHTML = markup;
+    lastArrow = { uci: items[0].move, fen: st.fen };
   }
 
   // ---------------------------------------------------------------------------
@@ -1934,20 +1996,28 @@ const ENGINE_SOURCE = "/* Alds Chess Engine — self-contained JavaScript chess 
     }, 25);
   }
 
-  function renderTop3(fen, turn) {
-    if (!el.top3) return;
-    const box = el.top3;
-    box.innerHTML = '';
-    if (!fen) return;
-    let items = [];
+  let topCache = null;
+  function computeTop3(fen, turn) {
+    if (topCache && topCache.fen === fen) return topCache.items;
     try {
       if (!fallbackEngine) fallbackEngine = new window.ChessEngine({ ttSize: 1 << 18 });
-      items = fallbackEngine.topMoves(fen, { depth: (settings.depth > 0 ? settings.depth : 4) }, 3);
+      const depth = (settings.depth > 0 ? settings.depth : 4);
+      const items = fallbackEngine.topMoves(fen, { depth: depth }, 3) || [];
+      topCache = { fen: fen, items: items };
+      return items;
     } catch (err) {
-      box.textContent = 'Top3 gagal';
-      return;
+      return null;
     }
-    if (!items || !items.length) { box.textContent = 'Tidak ada langkah'; return; }
+  }
+
+  function renderTop3(fen, turn) {
+    if (!el.top3) return null;
+    const box = el.top3;
+    box.innerHTML = '';
+    if (!fen) return null;
+    const items = computeTop3(fen, turn);
+    if (items === null) { box.textContent = 'Top3 gagal'; return null; }
+    if (!items || !items.length) { box.textContent = 'Tidak ada langkah'; return null; }
     let html = '<div class="tts-top3-title">Top 3</div>';
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
@@ -1958,6 +2028,7 @@ const ENGINE_SOURCE = "/* Alds Chess Engine — self-contained JavaScript chess 
       html += '<div class="tts-top3-item">' + (i + 1) + '. ' + it.move + ' ' + s + '</div>';
     }
     box.innerHTML = html;
+    return items;
   }
 
   function requestAnalysis(state) {
@@ -2022,9 +2093,9 @@ const ENGINE_SOURCE = "/* Alds Chess Engine — self-contained JavaScript chess 
       setStatus('Menunggu lawan (' + colorName(st.turn) + ')', '');
       return;
     }
-    renderArrow(result.bestMove, st);
     setStatus('Terbaik: ' + result.bestMove + ' • depth ' + result.depth, 'ok');
-    renderTop3(st.fen, st.turn);
+    const topItems = renderTop3(st.fen, st.turn);
+    if (topItems && topItems.length) renderTop3Arrows(st, topItems);
     if (settings.autoPlay && st.fen !== lastAutoMovedFen) scheduleAutoPlay(st, result.bestMove);
   }
 
@@ -2100,7 +2171,7 @@ const ENGINE_SOURCE = "/* Alds Chess Engine — self-contained JavaScript chess 
 
       if (analyzedFen === st.fen && lastResult) {
         if (lastResult.bestMove) {
-          renderArrow(lastResult.bestMove, st);
+          renderTop3Arrows(st);
           if (settings.autoPlay && st.fen !== lastAutoMovedFen && !autoPending) {
             scheduleAutoPlay(st, lastResult.bestMove);
           }
