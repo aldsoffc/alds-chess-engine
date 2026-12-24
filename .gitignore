@@ -1,7 +1,6 @@
 node_modules/
 android/build/
 android/assets/
-android/debug.keystore
 *.log
 *.idsig
 .DS_Store
