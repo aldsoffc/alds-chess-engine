@@ -97,9 +97,6 @@ Tiap analisis selesai, panel menampilkan **3 saran langkah terbaik** lengkap den
 
 Kalau posisi cuma punya sedikit langkah, warnanya menyesuaikan otomatis:
 
-- **2 saran** → saran terbaik **biru**, saran jelek **merah**.
-- **1 saran** → panahnya **biru**.
-
 ---
 
 ## ⚠️ Peringatan Fair Play
