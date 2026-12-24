@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Alds Chess Engine — Chess.com
 // @namespace    https://github.com/aldsoffc/alds-chess-engine
-// @version      1.1.1
-// @description  Engine catur lokal (JavaScript) untuk chess.com: analisis posisi, panah langkah terbaik, dan auto-play.
+// @version      1.1.2
+// @description  Engine catur lokal (JavaScript) untuk chess.com: analisis posisi, 3 saran langkah + panah berwarna, dan auto-play.
 // @author       Aldsoffc
 // @match        *://*.chess.com/*
 // @match        *://chess.com/*

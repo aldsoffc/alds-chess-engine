@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/versi-1.1.1-22e584?style=flat-square" alt="versi">
+  <img src="https://img.shields.io/badge/versi-1.1.2-22e584?style=flat-square" alt="versi">
   <img src="https://img.shields.io/github/v/release/aldsoffc/alds-chess-engine?style=flat-square&color=22e584" alt="rilis">
   <img src="https://img.shields.io/badge/platform-Android-0d1117?style=flat-square" alt="platform">
   <img src="https://img.shields.io/badge/status-aktif-22e584?style=flat-square" alt="status">
@@ -25,7 +25,7 @@
 ## ✨ Fitur
 
 - **Analisis langsung di papan chess.com** — langkah terbaik muncul otomatis saat kamu bermain atau membuka papan analisis.
-- **Panah langkah terbaik** — rekomendasi langkah ditampilkan langsung di atas papan, mengikuti orientasi papanmu.
+- **3 saran langkah + panah berwarna** — tiap analisis menampilkan 3 saran langkah terbaik beserta skornya plus panah di papan: langkah terbaik biru, kedua kuning, ketiga (blunder) merah. Kalau cuma ada 2 saran: biru + merah; kalau cuma 1: biru.
 - **Panel overlay yang rapi** — menampilkan langkah terbaik, nilai evaluasi, kedalaman pencarian, dan kecepatan analisis.
 - **Auto-play opsional** — aktifkan kalau mau engine langsung menjalankan langkah saat giliranmu.
 - **Bisa digeser dan diringkas** — panel bisa dipindah sesuka hati lewat header, dan otomatis mulai ringkas di layar HP.
@@ -38,7 +38,7 @@
 
 | Platform | File | Keterangan |
 |---|---|---|
-| **Android** | [**`chesscom-engine.apk`**](https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/chesscom-engine.apk) | Versi 1.1.1 · ±490 KB · Android 7.0 ke atas · [semua rilis](https://github.com/aldsoffc/alds-chess-engine/releases) |
+| **Android** | [**`chesscom-engine.apk`**](https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/chesscom-engine.apk) | Versi 1.1.2 · ±490 KB · Android 7.0 ke atas · [semua rilis](https://github.com/aldsoffc/alds-chess-engine/releases) |
 
 ---
 
@@ -51,7 +51,7 @@
 5. Panel **Alds Chess Engine** akan muncul otomatis. Tap `+` untuk membuka kontrol panel.
 
 > Kalau login lewat Google ditolak di aplikasi, gunakan login **email & password**.
-> Untuk update, cukup install APK versi baru di atas versi lama — data dan login tidak hilang.
+> Update dari versi lama (termasuk **1.1.1 → 1.1.2**) cukup install APK baru di atas versi lama — package & signing key sama dan versionCode naik, jadi **nggak perlu hapus aplikasi**; data dan login nggak hilang.
 
 ---
 
@@ -63,8 +63,26 @@
 | **Warna** | `Auto` biasanya sudah tepat; pilih `Putih` atau `Hitam` kalau arah papan tidak terdeteksi dengan benar. |
 | **Waktu pikir (ms)** | Default `700`. Naikkan ke `1500`–`3000` untuk analisis yang lebih dalam (lebih lambat). |
 | **Depth** | `0` = berhenti sesuai waktu pikir; isi angka tertentu untuk membatasi kedalaman analisis. |
+| **3 Saran** | Daftar 3 langkah terbaik + skor; panah di papan ikut diwarnai (biru = terbaik, kuning = kedua, merah = blunder). |
 | **Analisis ulang** | Paksa analisis ulang posisi yang sedang tampil. |
 | **Header panel** | Tekan dan geser untuk memindahkan panel ke posisi lain. |
+
+---
+
+## ♟️ 3 Suggestion (Tiga Saran Terbaik)
+
+Tiap analisis selesai, panel menampilkan **3 saran langkah terbaik** lengkap dengan skornya, dan papan menggambar panah untuk masing-masing saran:
+
+| Saran | Warna panah | Arti |
+|---|---|---|
+| Ke-1 | 🔵 Biru | Langkah terbaik |
+| Ke-2 | 🟡 Kuning | Alternatif yang masih bagus |
+| Ke-3 | 🔴 Merah | Pilihan paling lemah / blunder |
+
+Kalau posisi cuma punya sedikit langkah, warnanya menyesuaikan otomatis:
+
+- **2 saran** → saran terbaik **biru**, saran jelek **merah**.
+- **1 saran** → panahnya **biru**.
 
 ---
 
