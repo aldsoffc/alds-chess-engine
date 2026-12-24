@@ -95,8 +95,6 @@ Tiap analisis selesai, panel menampilkan **3 saran langkah terbaik** lengkap den
 | Ke-2 | 🟡 Kuning | Alternatif yang masih bagus |
 | Ke-3 | 🔴 Merah | Pilihan paling lemah / blunder |
 
-Kalau posisi cuma punya sedikit langkah, warnanya menyesuaikan otomatis:
-
 ---
 
 ## ⚠️ Peringatan Fair Play
@@ -122,5 +120,5 @@ Naikkan atau turunkan **Waktu pikir** di panel. Waktu pikir lebih kecil membuat 
 ---
 
 <p align="center">
-  Dibuat untuk belajar dan menikmati catur. ♟️
+  Dibuat untuk belajar dan menikmati catur(pdhl skill issue). ♟️
 </p>
