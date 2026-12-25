@@ -95,7 +95,7 @@ Tiap analisis selesai, panel menampilkan **3 saran langkah terbaik** lengkap den
 |---|---|---|
 | Ke-1 | 🔵 Biru | Langkah terbaik |
 | Ke-2 | 🟡 Kuning | Alternatif yang masih bagus |
-| Ke-3 | 🔴 Merah | Pilihan paling lemah / blunder |
+| Ke-3 | 🔴 Merah | Pilihan paling lemah |
 
 ---
 
