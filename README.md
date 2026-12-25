@@ -1,12 +1,11 @@
 <p align="center">
-  <img src="branding/alds-chess-engine.png" width="300" alt="Alds Chess Engine logo">
+  <img src="branding/alds-chess-engine.png" alt="Alds Chess Engine" width="120">
 </p>
 
 <h1 align="center">Alds Chess Engine</h1>
 
 <p align="center">
-  <b>Asisten catur lokal untuk chess.com — aplikasi Android</b><br>
-  Analisis posisi, rekomendasi langkah, dan auto-play — jalan langsung di HP kamu.
+  Asisten analisis catur untuk chess.com — jalan langsung di HP Android, tanpa kirim posisi ke server luar.
 </p>
 
 <p align="center">
@@ -17,7 +16,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/chesscom-engine.apk"><b>⬇️ Download APK</b></a>
+  <a href="https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/chesscom-engine.apk">
+    <img src="https://img.shields.io/badge/Download-APK-22e584?style=for-the-badge&logo=android&logoColor=white" alt="Download APK">
+  </a>
 </p>
 
 ---
@@ -25,12 +26,12 @@
 ## ✨ Fitur
 
 - **Analisis langsung di papan chess.com** — langkah terbaik muncul otomatis saat kamu bermain atau membuka papan analisis.
-- **Engine 1.1.6 yang jauh lebih kuat** — negamax alpha-beta, iterative deepening + aspiration windows, transposition table dengan skema penggantian, quiescence (stand pat, delta pruning, SEE), null move pruning, LMR, futility/razoring/SEE pruning, killer/history/countermove, check & singular extension, dan manajemen waktu soft/hard limit. Evaluasi tapered mg/eg dengan PST, mobilitas, struktur pion, keamanan raja, bishop pair, dan rook open file — semua parameter di `params.h` (struktur NNUE sudah disiapkan, belum diaktifkan).
-- **3 saran langkah + panah glow** — saran dari engine ditampilkan berurutan (`1.`, `2.`, `3.`) dan selalu sinkron dengan langkah terbaik + auto-play; panah lebih terang + efek glow: pertama biru, kedua kuning, ketiga merah.
-- **Panel overlay hitam-emas** — tema `#0a0908` / aksen emas `#c9a24b` / krem `#efe6d5`, font Playfair Display untuk judul, sudut membulat 24px, header dengan logo aplikasi + ikon kuda emas, badge fase `BOOT` / `OVERRIDE` / `ENDGAME PROTOCOL`, serta baris kontrol Engine, Suggestion, Thinking Time, dan Depth.
+- **Engine catur kuat dan responsif** — analisis berjalan langsung di perangkat dengan evaluasi akurat dan pencarian mendalam.
+- **3 saran langkah + panah berwarna** — saran ditampilkan berurutan (`1.`, `2.`, `3.`) dan sinkron dengan langkah terbaik + auto-play; panah di papan berwarna biru, kuning, dan merah dengan efek glow.
+- **Panel overlay hitam-emas** — tema elegan dengan logo aplikasi, badge fase `BOOT` / `OVERRIDE` / `ENDGAME PROTOCOL`, serta kontrol Engine, Suggestion, Thinking Time, dan Depth.
 - **Auto-play opsional** — aktifkan lewat menu info (ikon `i`) kalau mau engine langsung menjalankan langkah saat giliranmu.
 - **Bisa digeser, di-resize, diminimize & dibuka lagi** — panel bisa dipindah lewat header, diubah ukurannya, diminimize jadi logo kecil, lalu dibuka lagi dengan klik logo.
-- **Update otomatis di dalam app** — sejak 1.1.3 aplikasi ngecek rilis terbaru di GitHub saat dibuka, tinggal tap **Update sekarang** buat download & pasang APK baru (nggak perlu install manual / pindah ke browser).
+- **Update otomatis di dalam app** — aplikasi mengecek rilis terbaru di GitHub saat dibuka, tinggal tap **Update sekarang** buat download & pasang APK baru.
 - **Deteksi warna otomatis** — engine menyesuaikan saat kamu bermain sebagai putih atau hitam (bisa juga diatur manual).
 - **Privasi aman** — semua analisis dihitung di HP kamu sendiri, tanpa mengirim posisi permainan ke server luar.
 
