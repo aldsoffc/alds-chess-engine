@@ -43,7 +43,7 @@
 | Platform | File | Keterangan |
 |---|---|---|
 | **Android** | [**`chesscom-engine.apk`**](https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/chesscom-engine.apk) | Versi 1.1.6 · ±550 KB · Android 7.0 ke atas · [semua rilis](https://github.com/aldsoffc/alds-chess-engine/releases) |
-| **PC/Laptop** | [**`alds-chess-extension.zip`**](https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/alds-chess-extension.zip) | Ekstensi browser siap pakai (Chrome/Edge/Firefox) · versi 1.1.6 · tanpa Tampermonkey |
+| **PC/Laptop** | [**`alds-chess-extension.zip`**](https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/alds-chess-extension.zip) | Ekstensi browser siap pakai (Chrome/Edge/Firefox)  versi 1.1.6  |
 | **PC/Laptop (userscript)** | [**`chesscom-engine.user.js`**](https://github.com/aldsoffc/alds-chess-engine/blob/main/chesscom-engine.user.js) | Alternatif versi 1.1.6 via Tampermonkey/Violentmonkey |
 
 ---
