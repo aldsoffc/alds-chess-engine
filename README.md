@@ -19,6 +19,10 @@
   <a href="https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/chesscom-engine.apk">
     <img src="https://img.shields.io/badge/Download-APK-22e584?style=for-the-badge&logo=android&logoColor=white" alt="Download APK">
   </a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/alds-chess-extension.zip">
+    <img src="https://img.shields.io/badge/Download-Extension-c9a24b?style=for-the-badge&logo=googlechrome&logoColor=0a0908" alt="Download Extension">
+  </a>
 </p>
 
 ---
