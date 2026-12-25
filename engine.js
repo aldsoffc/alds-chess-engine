@@ -1,12 +1,39 @@
-/* Alds Chess Engine — self-contained JavaScript chess engine
+/* Alds Chess Engine — self-contained JavaScript chess engine (v1.1.6)
  * Works in Node (CommonJS) and browsers/Web Workers (global ChessEngine).
  * Board square index: a1 = 0 ... h8 = 63, file = sq & 7, rank = sq >> 3.
+ *
+ * Search : negamax alpha-beta, iterative deepening + aspiration windows,
+ *          transposition table (2-key + age/depth replacement), quiescence
+ *          (stand pat, delta pruning, SEE), move ordering (TT, MVV-LVA,
+ *          killers, history, countermove), null move, LMR, futility, razoring,
+ *          reverse futility, SEE pruning, check extension, singular extension,
+ *          soft/hard time management.
+ * Eval   : tapered mg/eg (phase), material + PST, mobility, pawn structure
+ *          (doubled/isolated/passed/connected), king safety + pawn shield,
+ *          bishop pair, rook on open/semi-open file, tempo.
+ * Semua angka tuning ada di params.h. Struktur NNUE disiapkan di params.nnue,
+ * implementasinya belum diaktifkan (evaluasi klasik tetap dipakai).
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports && typeof window === 'undefined') module.exports = factory();
-  else root.ChessEngine = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports && typeof window === 'undefined') {
+    module.exports = factory(require('./params.h'));
+  } else {
+    root.ChessEngine = factory(root.ALDS_PARAMS);
+  }
+})(typeof self !== 'undefined' ? self : this, function (PARAMS) {
   'use strict';
+
+  PARAMS = PARAMS || {};
+  const MAT = PARAMS.material || {};
+  const PST = PARAMS.pst || {};
+  const EV = PARAMS.eval || {};
+  const SEARCH = PARAMS.search || {};
+  const EXT = SEARCH.extensions || {};
+  const PRUNE = SEARCH.pruning || {};
+  const TIME = SEARCH.time || {};
+  const NULLM = SEARCH.nullMove || {};
+  const QCFG = SEARCH.quiescence || {};
+  const NNUE_CFG = PARAMS.nnue || {};
 
   const WHITE = 0, BLACK = 1;
   const EMPTY = 0;
@@ -16,81 +43,15 @@
   const INF = 1000000;
   const EXACT = 0, LOWER = 1, UPPER = 2;
 
-  const PIECE_VALUE = [0, 100, 320, 330, 500, 900, 0];
+  const PIECE_VALUE = MAT.mg || [0, 100, 320, 330, 500, 900, 0];
+  const PIECE_VALUE_EG = MAT.eg || PIECE_VALUE;
+  const SEE_VALUE = MAT.see || [0, 100, 320, 330, 500, 900, 20000];
+  const PHASE_WEIGHT = MAT.phaseWeight || [0, 0, 1, 1, 2, 4, 0];
+  const MAX_PHASE = MAT.maxPhase || 24;
   const PROMO_ORDER = [QUEEN, ROOK, BISHOP, KNIGHT];
 
-  // Piece-square tables, indexed [rank 1..8][file a..h], i.e. a1=0 ... h8=63.
-  const PST_PAWN = [
-    0, 0, 0, 0, 0, 0, 0, 0,
-    5, 10, 10, -20, -20, 10, 10, 5,
-    5, -5, -10, 0, 0, -10, -5, 5,
-    0, 0, 0, 20, 20, 0, 0, 0,
-    5, 5, 10, 25, 25, 10, 5, 5,
-    10, 10, 20, 30, 30, 20, 10, 10,
-    50, 50, 50, 50, 50, 50, 50, 50,
-    0, 0, 0, 0, 0, 0, 0, 0
-  ];
-  const PST_KNIGHT = [
-    -50, -40, -30, -30, -30, -30, -40, -50,
-    -40, -20, 0, 5, 5, 0, -20, -40,
-    -30, 5, 10, 15, 15, 10, 5, -30,
-    -30, 0, 15, 20, 20, 15, 0, -30,
-    -30, 5, 15, 20, 20, 15, 5, -30,
-    -30, 0, 10, 15, 15, 10, 0, -30,
-    -40, -20, 0, 0, 0, 0, -20, -40,
-    -50, -40, -30, -30, -30, -30, -40, -50
-  ];
-  const PST_BISHOP = [
-    -20, -10, -10, -10, -10, -10, -10, -20,
-    -10, 5, 0, 0, 0, 0, 5, -10,
-    -10, 10, 10, 10, 10, 10, 10, -10,
-    -10, 0, 10, 10, 10, 10, 0, -10,
-    -10, 5, 5, 10, 10, 5, 5, -10,
-    -10, 0, 5, 10, 10, 5, 0, -10,
-    -10, 0, 0, 0, 0, 0, 0, -10,
-    -20, -10, -10, -10, -10, -10, -10, -20
-  ];
-  const PST_ROOK = [
-    0, 0, 0, 5, 5, 0, 0, 0,
-    -5, 0, 0, 0, 0, 0, 0, -5,
-    -5, 0, 0, 0, 0, 0, 0, -5,
-    -5, 0, 0, 0, 0, 0, 0, -5,
-    -5, 0, 0, 0, 0, 0, 0, -5,
-    -5, 0, 0, 0, 0, 0, 0, -5,
-    -5, 0, 0, 0, 0, 0, 0, -5,
-    5, 10, 10, 10, 10, 10, 10, 5
-  ];
-  const PST_QUEEN = [
-    -20, -10, -10, -5, -5, -10, -10, -20,
-    -10, 0, 5, 0, 0, 0, 0, -10,
-    -10, 5, 5, 5, 5, 5, 0, -10,
-    0, 0, 5, 5, 5, 5, 0, -5,
-    -5, 0, 5, 5, 5, 5, 0, -5,
-    -10, 0, 5, 5, 5, 5, 0, -10,
-    -10, 0, 0, 0, 0, 0, 0, -10,
-    -20, -10, -10, -5, -5, -10, -10, -20
-  ];
-  const PST_KING_MG = [
-    20, 30, 10, 0, 0, 10, 30, 20,
-    20, 20, 0, 0, 0, 0, 20, 20,
-    -10, -20, -20, -20, -20, -20, -20, -10,
-    -20, -30, -30, -40, -40, -30, -30, -20,
-    -30, -40, -40, -50, -50, -40, -40, -30,
-    -30, -40, -40, -50, -50, -40, -40, -30,
-    -30, -40, -40, -50, -50, -40, -40, -30,
-    -30, -40, -40, -50, -50, -40, -40, -30
-  ];
-  const PST_KING_EG = [
-    -50, -30, -30, -30, -30, -30, -30, -50,
-    -30, -30, 0, 0, 0, 0, -30, -30,
-    -30, -10, 20, 30, 30, 20, -10, -30,
-    -30, -10, 30, 40, 40, 30, -10, -30,
-    -30, -10, 30, 40, 40, 30, -10, -30,
-    -30, -10, 20, 30, 30, 20, -10, -30,
-    -30, -20, -10, 0, 0, -10, -20, -30,
-    -50, -40, -30, -20, -20, -30, -40, -50
-  ];
-  const PSTS = [null, PST_PAWN, PST_KNIGHT, PST_BISHOP, PST_ROOK, PST_QUEEN, null];
+  const PST_MG = [null, PST.pawnMg, PST.knightMg, PST.bishopMg, PST.rookMg, PST.queenMg, PST.kingMg];
+  const PST_EG = [null, PST.pawnEg, PST.knightEg, PST.bishopEg, PST.rookEg, PST.queenEg, PST.kingEg];
 
   const KNIGHT_MOVES = [];
   const KING_MOVES = [];
@@ -155,24 +116,38 @@
       this.hashHi = 0;
       this._initZobrist();
 
-      const ttSize = opts.ttSize || (1 << 19);
+      const ttSize = opts.ttSize || SEARCH.ttSizeDefault || (1 << 19);
       this.ttSize = ttSize;
       this.ttMask = ttSize - 1;
       this.ttKey = new Int32Array(ttSize);
+      this.ttKeyLo = new Int32Array(ttSize);
       this.ttScore = new Int32Array(ttSize);
       this.ttDepth = new Int8Array(ttSize);
       this.ttFlag = new Uint8Array(ttSize);
       this.ttMove = new Int32Array(ttSize);
       this.ttUsed = new Uint8Array(ttSize);
+      this.ttAge = new Uint8Array(ttSize);
+      this.ttCurAge = 1;
 
-      this.killers = new Int32Array(64 * 2);
-      this.history = new Int32Array(15 * 64 * 64);
+      this.killers = new Int32Array(128 * 2);
+      this.history = new Int32Array(8 * 64 * 64);
+      this.countermove = new Int32Array(64 * 64);
 
       this.nodes = 0;
       this.deadline = Infinity;
+      this.softDeadline = Infinity;
       this.stopped = false;
       this.maxDepthReached = 0;
       this.onInfo = null;
+
+      // NNUE scaffold: cabang evaluasi disiapkan, implementasi belum aktif.
+      this.nnue = {
+        enabled: !!NNUE_CFG.enabled,
+        loaded: false,
+        config: NNUE_CFG,
+        accumulator: new Int16Array(NNUE_CFG.accumulatorSize || 256),
+        hooks: null
+      };
     }
 
     _initZobrist() {
@@ -191,7 +166,6 @@
       [this.zPieceLo, this.zPieceHi] = n(15 * 64);
       [this.zCastleLo, this.zCastleHi] = n(16);
       [this.zEpLo, this.zEpHi] = n(65);
-      // make index 0 of castling/ep effectively zero
       this.zCastleLo[0] = 0; this.zCastleHi[0] = 0;
       this.zEpLo[0] = 0; this.zEpHi[0] = 0;
       this.zSideLo = rnd();
@@ -201,7 +175,10 @@
     clearTT() {
       this.ttUsed.fill(0);
       this.ttKey.fill(0);
+      this.ttKeyLo.fill(0);
       this.ttMove.fill(0);
+      this.ttAge.fill(0);
+      this.ttCurAge = 1;
     }
 
     reset() {
@@ -312,7 +289,6 @@
     isAttacked(sq, by) {
       const b = this.board;
       const f = sq & 7;
-      // pawns
       if (by === WHITE) {
         if (f > 0 && sq >= 9 && b[sq - 9] === PAWN) return true;
         if (f < 7 && sq >= 7 && b[sq - 7] === PAWN) return true;
@@ -320,15 +296,12 @@
         if (f < 7 && sq + 9 < 64 && b[sq + 9] === PAWN + 8) return true;
         if (f > 0 && sq + 7 < 64 && b[sq + 7] === PAWN + 8) return true;
       }
-      // knights
       const kn = KNIGHT_MOVES[sq];
       const knP = (by << 3) | KNIGHT;
       for (let i = 0; i < kn.length; i++) if (b[kn[i]] === knP) return true;
-      // king
       const km = KING_MOVES[sq];
       const kP = (by << 3) | KING;
       for (let i = 0; i < km.length; i++) if (b[km[i]] === kP) return true;
-      // sliders
       const rq = (by << 3) | ROOK, qq = (by << 3) | QUEEN, bq = (by << 3) | BISHOP;
       for (let d = 0; d < 4; d++) {
         const df = ROOK_DIRS[d][0], dr = ROOK_DIRS[d][1];
@@ -429,7 +402,6 @@
             const to = list[i], t = b[to];
             if (!t || (t >> 3) === opp) moves.push(encodeMove(sq, to, 0));
           }
-          // castling
           if (us === WHITE && sq === 4) {
             if ((this.castling & 1) && b[5] === 0 && b[6] === 0 && b[7] === ROOK &&
                 !this.isAttacked(4, BLACK) && !this.isAttacked(5, BLACK) && !this.isAttacked(6, BLACK)) {
@@ -513,7 +485,6 @@
 
       if (type === KING) this.kingPos[us] = to;
 
-      // castling rook move
       if (type === KING && Math.abs(to - from) === 2) {
         let rf, rt;
         if (to === 6) { rf = 7; rt = 5; }
@@ -526,7 +497,6 @@
         lo ^= this.zPieceLo[rook * 64 + rt]; hi ^= this.zPieceHi[rook * 64 + rt];
       }
 
-      // castling rights
       let rights = this.castling;
       if (type === KING) rights &= us === WHITE ? ~3 : ~12;
       if (from === 7 || to === 7) rights &= ~1;
@@ -535,7 +505,6 @@
       if (from === 56 || to === 56) rights &= ~8;
       this.castling = rights;
 
-      // en passant square
       this.ep = -1;
       if (type === PAWN && Math.abs(to - from) === 16) this.ep = (from + to) >> 1;
 
@@ -582,9 +551,38 @@
       this.kingPos[0] = u.k0; this.kingPos[1] = u.k1;
     }
 
-    _make(move) {
-      this.makeMove(move);
+    _makeNull() {
+      const u = {
+        nullMove: true,
+        castling: this.castling, ep: this.ep, half: this.half, full: this.full,
+        hashLo: this.hashLo, hashHi: this.hashHi,
+        k0: this.kingPos[0], k1: this.kingPos[1]
+      };
+      this.undoStack.push(u);
+      let lo = this.hashLo, hi = this.hashHi;
+      if (this.ep >= 0) { lo ^= this.zEpLo[this.ep + 1]; hi ^= this.zEpHi[this.ep + 1]; }
+      this.ep = -1;
+      this.half++;
+      this.side ^= 1;
+      if (this.side === WHITE) this.full++;
+      lo ^= this.zSideLo; hi ^= this.zSideHi;
+      this.hashLo = lo; this.hashHi = hi;
+      this.posHistory.push(hi);
     }
+
+    _unmakeNull() {
+      const u = this.undoStack.pop();
+      this.posHistory.pop();
+      this.side ^= 1;
+      this.castling = u.castling;
+      this.ep = u.ep;
+      this.half = u.half;
+      this.full = u.full;
+      this.hashLo = u.hashLo; this.hashHi = u.hashHi;
+      this.kingPos[0] = u.k0; this.kingPos[1] = u.k1;
+    }
+
+    _make(move) { this.makeMove(move); }
     _unmake() { this.unmakeMove(); }
 
     isRepetition() {
@@ -596,88 +594,442 @@
       return false;
     }
 
-    evaluate() {
+    // -----------------------------------------------------------------------
+    // Static exchange evaluation (SEE)
+    // -----------------------------------------------------------------------
+    _leastAttacker(b, sq, side) {
+      const f = sq & 7;
+      // pawns (lowest value first)
+      if (side === WHITE) {
+        if (f > 0 && sq >= 9 && b[sq - 9] === PAWN) return sq - 9;
+        if (f < 7 && sq >= 7 && b[sq - 7] === PAWN) return sq - 7;
+      } else {
+        if (f < 7 && sq + 9 < 64 && b[sq + 9] === PAWN + 8) return sq + 9;
+        if (f > 0 && sq + 7 < 64 && b[sq + 7] === PAWN + 8) return sq + 7;
+      }
+      const base = side << 3;
+      const kp = base | KNIGHT;
+      const kn = KNIGHT_MOVES[sq];
+      for (let i = 0; i < kn.length; i++) if (b[kn[i]] === kp) return kn[i];
+
+      let bestSq = -1, bestVal = 1000;
+      const bp = base | BISHOP, rp = base | ROOK, qp = base | QUEEN;
+      const r = sq >> 3;
+      // diagonal rays
+      for (let d = 0; d < 4; d++) {
+        let ff = f + BISHOP_DIRS[d][0], rr = r + BISHOP_DIRS[d][1];
+        while (ff >= 0 && ff < 8 && rr >= 0 && rr < 8) {
+          const s = rr * 8 + ff, p = b[s];
+          if (p) {
+            if (p === bp) { if (3 < bestVal) { bestVal = 3; bestSq = s; } }
+            else if (p === qp) { if (5 < bestVal) { bestVal = 5; bestSq = s; } }
+            break;
+          }
+          ff += BISHOP_DIRS[d][0]; rr += BISHOP_DIRS[d][1];
+        }
+      }
+      // orthogonal rays
+      for (let d = 0; d < 4; d++) {
+        let ff = f + ROOK_DIRS[d][0], rr = r + ROOK_DIRS[d][1];
+        while (ff >= 0 && ff < 8 && rr >= 0 && rr < 8) {
+          const s = rr * 8 + ff, p = b[s];
+          if (p) {
+            if (p === rp) { if (4 < bestVal) { bestVal = 4; bestSq = s; } }
+            else if (p === qp) { if (5 < bestVal) { bestVal = 5; bestSq = s; } }
+            break;
+          }
+          ff += ROOK_DIRS[d][0]; rr += ROOK_DIRS[d][1];
+        }
+      }
+      const kpKing = base | KING;
+      const km = KING_MOVES[sq];
+      for (let i = 0; i < km.length; i++) if (b[km[i]] === kpKing) {
+        if (6 < bestVal) { bestVal = 6; bestSq = km[i]; }
+      }
+      return bestSq;
+    }
+
+    _seeExchange(b, to, side) {
+      const attSq = this._leastAttacker(b, to, side);
+      if (attSq < 0) return 0;
+      const att = b[attSq];
+      const victim = b[to];
+      const victimVal = victim ? SEE_VALUE[victim & 7] : 0;
+      b[attSq] = 0; b[to] = att;
+      const gain = victimVal - this._seeExchange(b, to, side ^ 1);
+      b[to] = victim; b[attSq] = att;
+      return gain > 0 ? gain : 0;
+    }
+
+    see(move) {
       const b = this.board;
-      let score = 0;
-      let npMaterial = 0;
-      let wb = 0, bb = 0;
-      let wNonPawn = 0, bNonPawn = 0;
+      const from = move & 63, to = (move >> 6) & 63, promo = (move >> 12) & 7;
+      const piece = b[from];
+      if (!piece) return 0;
+      const us = piece >> 3;
+      let victim = b[to];
+      let victimSq = to;
+      if (!victim && (piece & 7) === PAWN && to === this.ep && (from & 7) !== (to & 7)) {
+        victimSq = to + (us === WHITE ? -8 : 8);
+        victim = b[victimSq];
+      }
+      if (!victim && !promo) return 0;
+      const nb = b.slice();
+      let gain = 0;
+      if (victim) { gain += SEE_VALUE[victim & 7]; nb[victimSq] = 0; }
+      if (promo) gain += SEE_VALUE[promo] - SEE_VALUE[PAWN];
+      nb[from] = 0;
+      nb[to] = promo ? ((us << 3) | promo) : piece;
+      return gain - this._seeExchange(nb, to, us ^ 1);
+    }
+
+    // -----------------------------------------------------------------------
+    // Evaluation (tapered mg/eg). Semua koefisien dari params.h.
+    // -----------------------------------------------------------------------
+    evaluate() {
+      if (this.nnue && this.nnue.enabled && this.nnue.loaded) {
+        const nn = this._nnueEvaluate();
+        if (typeof nn === 'number') return nn;
+      }
+      const b = this.board;
+      const E = EV;
+      const pawnCfg = E.pawn || {};
+      const rookCfg = E.rook || {};
+      const kingCfg = E.king || {};
+
+      let mg = 0, eg = 0, phase = 0;
+      const wPawnFiles = [0, 0, 0, 0, 0, 0, 0, 0];
+      const bPawnFiles = [0, 0, 0, 0, 0, 0, 0, 0];
+      const wPawns = [];
+      const bPawns = [];
+      const wRooks = [];
+      const bRooks = [];
+      let wBishops = 0, bBishops = 0;
+      const kingDanger = [0, 0];
+
+      const wKing = this.kingPos[WHITE];
+      const bKing = this.kingPos[BLACK];
 
       for (let sq = 0; sq < 64; sq++) {
         const p = b[sq];
         if (!p) continue;
         const type = p & 7;
-        if (type === KING) continue;
         const color = p >> 3;
-        const val = PIECE_VALUE[type];
+        const sign = color === WHITE ? 1 : -1;
         const idx = color === WHITE ? sq : sq ^ 56;
-        const pst = PSTS[type][idx];
-        if (color === WHITE) score += val + pst; else score -= val + pst;
-        if (type !== PAWN) {
-          npMaterial += val;
-          if (color === WHITE) wNonPawn += val; else bNonPawn += val;
+        const mgTable = PST_MG[type];
+        const egTable = PST_EG[type];
+        mg += sign * ((PIECE_VALUE[type] || 0) + (mgTable ? mgTable[idx] : 0));
+        eg += sign * ((PIECE_VALUE_EG[type] || 0) + (egTable ? egTable[idx] : 0));
+        phase += PHASE_WEIGHT[type];
+
+        const f = sq & 7, r = sq >> 3;
+
+        if (type === PAWN) {
+          if (color === WHITE) { wPawnFiles[f]++; wPawns.push(sq); }
+          else { bPawnFiles[f]++; bPawns.push(sq); }
+        } else if (type === BISHOP) {
+          if (color === WHITE) wBishops++; else bBishops++;
+        } else if (type === ROOK) {
+          if (color === WHITE) wRooks.push(sq); else bRooks.push(sq);
         }
-        if (type === BISHOP) { if (color === WHITE) wb++; else bb++; }
+
+        // mobility (non-pawn, non-king)
+        if (type >= KNIGHT && type <= QUEEN) {
+          let mob = 0;
+          if (type === KNIGHT) {
+            const list = KNIGHT_MOVES[sq];
+            for (let i = 0; i < list.length; i++) {
+              const t = b[list[i]];
+              if (!t || (t >> 3) !== color) mob++;
+            }
+          } else if (type === KING) {
+            // tidak dihitung
+          } else {
+            const dirs = type === BISHOP ? BISHOP_DIRS : type === ROOK ? ROOK_DIRS : QUEEN_DIRS;
+            for (let d = 0; d < dirs.length; d++) {
+              let ff = f + dirs[d][0], rr = r + dirs[d][1];
+              while (ff >= 0 && ff < 8 && rr >= 0 && rr < 8) {
+                const t = b[rr * 8 + ff];
+                if (t) {
+                  if ((t >> 3) !== color) mob++;
+                  break;
+                }
+                mob++;
+                ff += dirs[d][0]; rr += dirs[d][1];
+              }
+            }
+          }
+          const cap = Math.max(0, Math.min(mob, E.mobilityCap || 16));
+          const mmg = (E.mobilityMg && E.mobilityMg[type]) || 0;
+          const meg = (E.mobilityEg && E.mobilityEg[type]) || 0;
+          mg += sign * cap * mmg;
+          eg += sign * cap * meg;
+
+          // king danger: piece presence near enemy king
+          const ek = color === WHITE ? bKing : wKing;
+          if (ek >= 0) {
+            const ef = ek & 7, er = ek >> 3;
+            if (Math.abs(f - ef) <= 2 && Math.abs(r - er) <= 2) {
+              const wgt = (kingCfg.ringAttackWeight && kingCfg.ringAttackWeight[type]) || 0;
+              kingDanger[color ^ 1] += wgt;
+            }
+          }
+        }
       }
-      if (wb >= 2) score += 30;
-      if (bb >= 2) score -= 30;
-      if (wNonPawn > bNonPawn + 150) score += 12; // tiny initiative bonus
-      if (bNonPawn > wNonPawn + 150) score -= 12;
 
-      const endgame = npMaterial <= 1300;
-      const kingTable = endgame ? PST_KING_EG : PST_KING_MG;
-      const wk = this.kingPos[WHITE], bk = this.kingPos[BLACK];
-      if (wk >= 0) score += kingTable[wk];
-      if (bk >= 0) score -= kingTable[bk ^ 56];
+      // bishop pair
+      if (wBishops >= 2) { mg += E.bishopPairMg || 0; eg += E.bishopPairEg || 0; }
+      if (bBishops >= 2) { mg -= E.bishopPairMg || 0; eg -= E.bishopPairEg || 0; }
 
-      return this.side === WHITE ? score : -score;
+      // pawn structure
+      const pMg = pawnCfg.passedMg || [0, 0, 0, 0, 0, 0, 0, 0];
+      const pEg = pawnCfg.passedEg || [0, 0, 0, 0, 0, 0, 0, 0];
+      for (let color = 0; color < 2; color++) {
+        const sign = color === WHITE ? 1 : -1;
+        const files = color === WHITE ? wPawnFiles : bPawnFiles;
+        const eFiles = color === WHITE ? bPawnFiles : wPawnFiles;
+        const ownPawns = color === WHITE ? wPawns : bPawns;
+        const enemyPawns = color === WHITE ? bPawns : wPawns;
+        const dir = color === WHITE ? 8 : -8;
+        // doubled & isolated
+        for (let f = 0; f < 8; f++) {
+          const n = files[f];
+          if (!n) continue;
+          if (n > 1) {
+            mg -= sign * (n - 1) * (pawnCfg.doubledMg || 0);
+            eg -= sign * (n - 1) * (pawnCfg.doubledEg || 0);
+          }
+          const leftEmpty = f === 0 || files[f - 1] === 0;
+          const rightEmpty = f === 7 || files[f + 1] === 0;
+          if (leftEmpty && rightEmpty) {
+            mg -= sign * n * (pawnCfg.isolatedMg || 0);
+            eg -= sign * n * (pawnCfg.isolatedEg || 0);
+          }
+        }
+        // passed & connected
+        for (let i = 0; i < ownPawns.length; i++) {
+          const sq = ownPawns[i];
+          const f = sq & 7, r = sq >> 3;
+          let blocked = false;
+          for (let j = 0; j < enemyPawns.length; j++) {
+            const ep = enemyPawns[j];
+            const ef = ep & 7, er = ep >> 3;
+            if (Math.abs(ef - f) <= 1 && (color === WHITE ? er > r : er < r)) { blocked = true; break; }
+          }
+          if (!blocked) {
+            const relRank = color === WHITE ? r : 7 - r;
+            let bmg = pMg[relRank] || 0, beg = pEg[relRank] || 0;
+            const ahead = sq + dir;
+            if (ahead >= 0 && ahead < 64 && b[ahead] !== 0) {
+              const fac = pawnCfg.passedBlockedFactor !== undefined ? pawnCfg.passedBlockedFactor : 0.5;
+              bmg *= fac; beg *= fac;
+            }
+            mg += sign * bmg; eg += sign * beg;
+          }
+          // connected: pawn tetangga di file sebelah, rank sama atau +/-1
+          let connected = false;
+          for (let j = 0; j < ownPawns.length; j++) {
+            if (j === i) continue;
+            const osq = ownPawns[j];
+            const of = osq & 7, or = osq >> 3;
+            if (Math.abs(of - f) === 1 && Math.abs(or - r) <= 1) { connected = true; break; }
+          }
+          if (connected) {
+            mg += sign * (pawnCfg.connectedMg || 0);
+            eg += sign * (pawnCfg.connectedEg || 0);
+          }
+        }
+      }
+
+      // rooks: open/semi-open file + 7th rank
+      for (let color = 0; color < 2; color++) {
+        const sign = color === WHITE ? 1 : -1;
+        const rooks = color === WHITE ? wRooks : bRooks;
+        const ownFiles = color === WHITE ? wPawnFiles : bPawnFiles;
+        const enemyFiles = color === WHITE ? bPawnFiles : wPawnFiles;
+        for (let i = 0; i < rooks.length; i++) {
+          const sq = rooks[i];
+          const f = sq & 7, r = sq >> 3;
+          if (ownFiles[f] === 0) {
+            if (enemyFiles[f] === 0) {
+              mg += sign * (rookCfg.openFileMg || 0);
+              eg += sign * (rookCfg.openFileEg || 0);
+            } else {
+              mg += sign * (rookCfg.semiOpenFileMg || 0);
+              eg += sign * (rookCfg.semiOpenFileEg || 0);
+            }
+          }
+          if ((color === WHITE && r === 6) || (color === BLACK && r === 1)) {
+            mg += sign * (rookCfg.seventhRankMg || 0);
+            eg += sign * (rookCfg.seventhRankEg || 0);
+          }
+        }
+      }
+
+      // king safety: ring attacks + pawn shield + open files near king
+      for (let color = 0; color < 2; color++) {
+        const k = this.kingPos[color];
+        if (k < 0) continue;
+        const sign = color === WHITE ? 1 : -1;
+        const kf = k & 7, kr = k >> 3;
+        const danger = Math.min(kingCfg.ringAttackCap || 60,
+          Math.round(kingDanger[color] * (kingCfg.ringAttackScale || 3) / 2));
+        mg -= sign * danger;
+
+        const ownFiles = color === WHITE ? wPawnFiles : bPawnFiles;
+        const dir = color === WHITE ? 8 : -8;
+        let shield = 0;
+        for (let df = -1; df <= 1; df++) {
+          const f = kf + df;
+          if (f < 0 || f > 7) continue;
+          for (let step = 1; step <= 2; step++) {
+            const rr = kr + (color === WHITE ? step : -step);
+            if (rr < 0 || rr > 7) break;
+            if (b[rr * 8 + f] === ((color << 3) | PAWN)) { shield++; break; }
+          }
+          if (ownFiles[f] === 0) {
+            mg -= sign * (kingCfg.openFileNearKingMg || 0);
+            eg -= sign * (kingCfg.openFileNearKingEg || 0);
+          }
+        }
+        mg += sign * shield * (kingCfg.pawnShieldMg || 0);
+        eg += sign * shield * (kingCfg.pawnShieldEg || 0);
+      }
+
+      // tapered evaluation
+      if (phase > MAX_PHASE) phase = MAX_PHASE;
+      if (phase < 0) phase = 0;
+      let score = (mg * phase + eg * (MAX_PHASE - phase)) / MAX_PHASE;
+      const tempo = E.tempo || 0;
+      if (this.side === WHITE) score += tempo; else score -= tempo;
+      const whiteScore = Math.round(score);
+      return this.side === WHITE ? whiteScore : -whiteScore;
     }
 
+    // NNUE scaffold — belum implementsi; dipanggil hanya kalau enabled & loaded.
+    loadNnueWeights(weights) {
+      // Tahap berikutnya: parse weights, isi accumulator, set hooks.
+      return false;
+    }
+    _nnueEvaluate() {
+      return null;
+    }
+
+    // -----------------------------------------------------------------------
+    // Time + TT
+    // -----------------------------------------------------------------------
     _timeUp() {
       return Date.now() >= this.deadline;
     }
 
-    _orderMoves(moves, ttMove, ply) {
+    _probeTT(depth, alpha, beta, ply) {
+      const idx = this.hashLo & this.ttMask;
+      if (!this.ttUsed[idx]) return null;
+      if (this.ttKey[idx] !== this.hashHi || this.ttKeyLo[idx] !== this.hashLo) return null;
+      const move = this.ttMove[idx];
+      const ttDepth = this.ttDepth[idx];
+      let sc = this.ttScore[idx];
+      if (sc > MATE - 1000) sc -= ply;
+      else if (sc < -MATE + 1000) sc += ply;
+      const flag = this.ttFlag[idx];
+      if (ttDepth >= depth) {
+        if (flag === EXACT) return { hit: true, score: sc, move, flag, ttDepth };
+        if (flag === LOWER && sc >= beta) return { hit: true, score: sc, move, flag, ttDepth };
+        if (flag === UPPER && sc <= alpha) return { hit: true, score: sc, move, flag, ttDepth };
+      }
+      return { hit: false, score: sc, move, flag, ttDepth };
+    }
+
+    _storeTT(depth, score, flag, move, ply) {
+      const idx = this.hashLo & this.ttMask;
+      if (this.ttUsed[idx] && (this.ttKey[idx] !== this.hashHi || this.ttKeyLo[idx] !== this.hashLo)) {
+        const oldDepth = this.ttDepth[idx];
+        const oldAge = this.ttAge[idx];
+        const margin = SEARCH.ttReplaceDepthMargin !== undefined ? SEARCH.ttReplaceDepthMargin : 3;
+        if (oldAge === this.ttCurAge && oldDepth > depth + margin && this.ttFlag[idx] !== EXACT) return;
+      }
+      let ts = score;
+      if (ts > MATE - 1000) ts += ply;
+      else if (ts < -MATE + 1000) ts -= ply;
+      this.ttUsed[idx] = 1;
+      this.ttKey[idx] = this.hashHi;
+      this.ttKeyLo[idx] = this.hashLo;
+      this.ttScore[idx] = ts;
+      this.ttDepth[idx] = depth;
+      this.ttFlag[idx] = flag;
+      this.ttMove[idx] = move;
+      this.ttAge[idx] = this.ttCurAge;
+    }
+
+    _orderMoves(moves, ttMove, ply, prevMove) {
       const b = this.board;
-      const scored = new Array(moves.length);
+      const n = moves.length;
+      if (n < 2) return moves;
+      const scored = new Array(n);
       const k1 = this.killers[ply * 2], k2 = this.killers[ply * 2 + 1];
-      for (let i = 0; i < moves.length; i++) {
+      const cmIdx = prevMove ? (((prevMove & 63) * 64) + ((prevMove >> 6) & 63)) : 0;
+      const counter = prevMove ? this.countermove[cmIdx] : 0;
+      for (let i = 0; i < n; i++) {
         const m = moves[i];
         let s;
-        if (m === ttMove) s = 10000000;
-        else {
+        if (m === ttMove) {
+          s = 10000000;
+        } else {
           const from = m & 63, to = (m >> 6) & 63, promo = (m >> 12) & 7;
           const piece = b[from];
           let captured = b[to];
-          if (!captured && (piece & 7) === PAWN && to === this.ep && (from & 7) !== (to & 7)) {
-            captured = (this.side ^ 1) << 3 | PAWN;
+          if (!captured && piece && (piece & 7) === PAWN && to === this.ep && (from & 7) !== (to & 7)) {
+            captured = ((this.side ^ 1) << 3) | PAWN;
           }
-          if (promo) s = 9000000 + promo;
-          else if (captured) s = 1000000 + PIECE_VALUE[captured & 7] * 10 - PIECE_VALUE[piece & 7];
-          else if (m === k1) s = 800000;
-          else if (m === k2) s = 700000;
-          else {
-            const h = this.history[(piece & 7) * 4096 + from * 64 + to];
-            s = Math.min(h, 500000);
+          if (captured || promo) {
+            const victimVal = captured ? SEE_VALUE[captured & 7] : 0;
+            const attackerVal = piece ? SEE_VALUE[piece & 7] : 0;
+            s = 2000000 + victimVal * 16 - attackerVal + (promo ? SEE_VALUE[promo] : 0);
+            if (!promo && victimVal < attackerVal && this.see(m) < 0) s -= 800000;
+          } else if (m === k1) {
+            s = 1500000;
+          } else if (m === k2) {
+            s = 1400000;
+          } else if (m === counter) {
+            s = 1300000;
+          } else {
+            const histIdx = (piece ? (piece & 7) : PAWN) * 4096 + from * 64 + to;
+            s = Math.min(this.history[histIdx], SEARCH.historyMax || 500000);
           }
         }
         scored[i] = [s, m];
       }
-      scored.sort((a, b) => b[0] - a[0]);
-      for (let i = 0; i < scored.length; i++) moves[i] = scored[i][1];
+      scored.sort((a, b2) => b2[0] - a[0]);
+      for (let i = 0; i < n; i++) moves[i] = scored[i][1];
       return moves;
     }
 
+    _hasNonPawnMaterial(color) {
+      const b = this.board;
+      for (let sq = 0; sq < 64; sq++) {
+        const p = b[sq];
+        if (!p || (p >> 3) !== color) continue;
+        const t = p & 7;
+        if (t >= KNIGHT && t <= QUEEN) return true;
+      }
+      return false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Quiescence: stand pat, delta pruning, SEE pruning
+    // -----------------------------------------------------------------------
     quiescence(alpha, beta, ply) {
       if (this.stopped) return 0;
       if ((++this.nodes & 2047) === 0 && this._timeUp()) { this.stopped = true; return 0; }
-      if (ply > 70) return this.evaluate();
+      if (ply > (QCFG.maxPly || 80)) return this.evaluate();
 
       const us = this.side;
       const inCheck = this.inCheck(us);
       let bestScore = -INF;
+      let stand = -INF;
       if (!inCheck) {
-        const stand = this.evaluate();
+        stand = this.evaluate();
         if (stand >= beta) return stand;
         if (stand > alpha) alpha = stand;
         bestScore = stand;
@@ -685,30 +1037,32 @@
 
       const pseudo = this.generatePseudoMoves();
       const moves = [];
+      const deltaMargin = QCFG.deltaMargin !== undefined ? QCFG.deltaMargin : 180;
       for (let i = 0; i < pseudo.length; i++) {
         const m = pseudo[i];
-        if (inCheck) { moves.push(m); continue; }
         const from = m & 63, to = (m >> 6) & 63, promo = (m >> 12) & 7;
-        let cap = this.board[to] !== 0;
-        if (!cap && (this.board[from] & 7) === PAWN && to === this.ep && (from & 7) !== (to & 7)) cap = true;
-        if (cap || promo) moves.push(m);
+        const mover = this.board[from];
+        let captured = this.board[to];
+        if (!captured && mover && (mover & 7) === PAWN && to === this.ep && (from & 7) !== (to & 7)) {
+          captured = ((us ^ 1) << 3) | PAWN;
+        }
+        if (inCheck) {
+          moves.push(m);
+        } else {
+          if (!captured && !promo) continue;
+          // delta pruning
+          if (stand + (captured ? SEE_VALUE[captured & 7] : 0) +
+              (promo ? SEE_VALUE[promo] : 0) + deltaMargin < alpha) continue;
+          moves.push(m);
+        }
       }
-      // order by victim value
-      if (moves.length > 1) {
-        const b = this.board;
-        const scored = moves.map(m => {
-          const from = m & 63, to = (m >> 6) & 63, promo = (m >> 12) & 7;
-          const victim = b[to] ? (b[to] & 7) : PAWN;
-          const attacker = b[from] ? (b[from] & 7) : PAWN;
-          return [(promo ? 1000 : 0) + PIECE_VALUE[victim] * 10 - PIECE_VALUE[attacker], m];
-        });
-        scored.sort((a, b) => b[0] - a[0]);
-        for (let i = 0; i < scored.length; i++) moves[i] = scored[i][1];
-      }
+      if (moves.length > 1) this._orderMoves(moves, 0, ply, 0);
 
       let legal = 0;
       for (let i = 0; i < moves.length; i++) {
         const m = moves[i];
+        const promo = (m >> 12) & 7;
+        if (!inCheck && QCFG.seePruning && !promo && this.see(m) < 0) continue;
         this._make(m);
         if (this.isAttacked(this.kingPos[us], us ^ 1)) { this._unmake(); continue; }
         legal++;
@@ -720,195 +1074,357 @@
         if (alpha >= beta) break;
       }
       if (inCheck && legal === 0) return -MATE + ply;
+      if (bestScore === -INF) return inCheck ? -MATE + ply : stand;
       return bestScore;
     }
 
-    negamax(depth, alpha, beta, ply) {
+    // -----------------------------------------------------------------------
+    // Negamax alpha-beta with modern pruning/reductions/extensions
+    // -----------------------------------------------------------------------
+    negamax(depth, alpha, beta, ply, prevMove) {
       if (this.stopped) return 0;
       if ((++this.nodes & 2047) === 0 && this._timeUp()) { this.stopped = true; return 0; }
-      if (ply > 0 && this.isRepetition()) return 0;
-      if (this.half >= 100) return 0;
+      if (ply > (SEARCH.maxPly || 96)) return this.evaluate();
+      if (ply > 0 && (this.isRepetition() || this.half >= 100)) return 0;
+
+      const us = this.side;
+      const inCheck = this.inCheck(us);
+      const checkExt = EXT.checkExtension !== undefined ? EXT.checkExtension : 1;
+      if (inCheck && ply < (EXT.checkExtensionMaxPly || 40)) depth += checkExt;
       if (depth <= 0) return this.quiescence(alpha, beta, ply);
 
       const alphaOrig = alpha;
-      const idx = this.hashLo & this.ttMask;
-      let ttMove = 0;
-      if (this.ttUsed[idx] && this.ttKey[idx] === this.hashHi) {
-        ttMove = this.ttMove[idx];
-        if (this.ttDepth[idx] >= depth) {
-          let sc = this.ttScore[idx];
-          if (sc > MATE - 1000) sc -= ply;
-          else if (sc < -MATE + 1000) sc += ply;
-          const flag = this.ttFlag[idx];
-          if (flag === EXACT) return sc;
-          if (flag === LOWER) {
-            if (sc >= beta) return sc;
-            if (sc > alpha) alpha = sc;
-          } else {
-            if (sc <= alpha) return sc;
-            if (sc < beta) beta = sc;
-          }
-          if (alpha >= beta) return sc;
+      const probe = this._probeTT(depth, alpha, beta, ply);
+      const ttMove = probe ? probe.move : 0;
+      if (probe && probe.hit) return probe.score;
+
+      let staticEval = 0;
+      if (!inCheck) {
+        staticEval = this.evaluate();
+
+        // Reverse futility pruning
+        const rfDepth = PRUNE.reverseFutilityDepth !== undefined ? PRUNE.reverseFutilityDepth : 6;
+        if (depth <= rfDepth && Math.abs(beta) < MATE - 1000 &&
+            staticEval - (PRUNE.reverseFutilityMargin || 80) * depth >= beta) {
+          return staticEval;
+        }
+
+        // Razoring
+        const razDepth = PRUNE.razoringDepth !== undefined ? PRUNE.razoringDepth : 3;
+        if (depth <= razDepth && Math.abs(alpha) < MATE - 1000 &&
+            staticEval + (PRUNE.razoringMargin || 250) * depth < alpha) {
+          const q = this.quiescence(alpha, beta, ply);
+          if (this.stopped) return 0;
+          if (q < alpha) return q;
+        }
+
+        // Null move pruning
+        const nullMinDepth = NULLM.minDepth !== undefined ? NULLM.minDepth : 3;
+        if (depth >= nullMinDepth && staticEval >= beta && this._hasNonPawnMaterial(us)) {
+          const baseR = NULLM.baseReduction !== undefined ? NULLM.baseReduction : 2;
+          const div = NULLM.depthDivisor || 6;
+          let R = baseR + Math.floor(depth / div);
+          if (R > depth - 1) R = depth - 1;
+          if (R < 1) R = 1;
+          this._makeNull();
+          const score = -this.negamax(depth - 1 - R, -beta, -beta + 1, ply + 1, 0);
+          this._unmakeNull();
+          if (this.stopped) return 0;
+          if (score >= beta) return score >= MATE - 1000 ? beta : score;
         }
       }
 
-      const us = this.side;
-      const moves = this._orderMoves(this.generatePseudoMoves(), ttMove, ply);
+      const moves = this._orderMoves(this.generatePseudoMoves(), ttMove, ply, prevMove);
+
+      // Singular extension (ringan: hanya kalau TT lower bound & depth tinggi)
+      let singularExt = 0;
+      const singMin = EXT.singularMinDepth !== undefined ? EXT.singularMinDepth : 8;
+      if (ttMove && depth >= singMin && !inCheck && probe && probe.flag === LOWER &&
+          probe.ttDepth >= depth - 3 && Math.abs(probe.score) < MATE - 1000) {
+        const seDepth = Math.max(1, (depth - 1) >> 1);
+        const threshold = probe.score - (EXT.singularMargin || 50);
+        let refuted = false;
+        for (let i = 0; i < moves.length; i++) {
+          const sm = moves[i];
+          if (sm === ttMove) continue;
+          this._make(sm);
+          if (this.isAttacked(this.kingPos[us], us ^ 1)) { this._unmake(); continue; }
+          const sc = -this.negamax(seDepth, -INF, -threshold, ply + 1, sm);
+          this._unmake();
+          if (this.stopped) return 0;
+          if (-sc >= threshold) { refuted = true; break; }
+        }
+        if (!refuted) singularExt = 1;
+      }
+
       let bestScore = -INF;
       let bestMove = 0;
       let legal = 0;
+      const futDepth = PRUNE.futilityDepth !== undefined ? PRUNE.futilityDepth : 3;
+      const futMargin = PRUNE.futilityMargin || 100;
+      const seeCapMargin = PRUNE.seeCaptureMargin || 50;
+      const lmrMinDepth = PRUNE.lmrMinDepth !== undefined ? PRUNE.lmrMinDepth : 3;
+      const lmrMinMove = PRUNE.lmrMinMove !== undefined ? PRUNE.lmrMinMove : 3;
+      const lmrDiv = PRUNE.lmrDivisor || 1.9;
 
       for (let i = 0; i < moves.length; i++) {
         const m = moves[i];
+        const from = m & 63, to = (m >> 6) & 63, promo = (m >> 12) & 7;
+        const mover = this.board[from];
+        let captured = this.board[to];
+        if (!captured && mover && (mover & 7) === PAWN && to === this.ep && (from & 7) !== (to & 7)) {
+          captured = ((us ^ 1) << 3) | PAWN;
+        }
+        const isQuiet = !captured && !promo;
+
+        if (!inCheck && legal > 0 && depth <= futDepth && isQuiet &&
+            Math.abs(alpha) < MATE - 1000 && staticEval + futMargin * depth + 80 <= alpha) {
+          continue;
+        }
+
         this._make(m);
         if (this.isAttacked(this.kingPos[us], us ^ 1)) { this._unmake(); continue; }
         legal++;
+        const givesCheck = this.inCheck(us ^ 1);
+
+        if (!inCheck && depth <= 4 && legal > 1 && !isQuiet && !givesCheck &&
+            Math.abs(alpha) < MATE - 1000 && this.see(m) < -seeCapMargin * depth) {
+          this._unmake();
+          continue;
+        }
+
+        let childDepth = depth - 1;
+        if (m === ttMove && singularExt) childDepth++;
         let score;
         if (legal === 1) {
-          score = -this.negamax(depth - 1, -beta, -alpha, ply + 1);
+          score = -this.negamax(childDepth, -beta, -alpha, ply + 1, m);
         } else {
-          score = -this.negamax(depth - 1, -alpha - 1, -alpha, ply + 1);
+          let reduction = 0;
+          if (depth >= lmrMinDepth && legal >= lmrMinMove && isQuiet && !inCheck && !givesCheck && childDepth >= 2) {
+            reduction = Math.floor((Math.log(depth) * Math.log(legal)) / lmrDiv);
+            if (reduction < 1) reduction = 1;
+            if (reduction > childDepth - 1) reduction = childDepth - 1;
+          }
+          score = -this.negamax(childDepth - reduction, -alpha - 1, -alpha, ply + 1, m);
+          if (!this.stopped && reduction > 0 && score > alpha) {
+            score = -this.negamax(childDepth, -alpha - 1, -alpha, ply + 1, m);
+          }
           if (!this.stopped && score > alpha && score < beta) {
-            score = -this.negamax(depth - 1, -beta, -alpha, ply + 1);
+            score = -this.negamax(childDepth, -beta, -alpha, ply + 1, m);
           }
         }
         this._unmake();
         if (this.stopped) return 0;
+
         if (score > bestScore) {
           bestScore = score;
           bestMove = m;
         }
         if (score > alpha) alpha = score;
         if (alpha >= beta) {
-          const from = m & 63, to = (m >> 6) & 63;
-          if (this.board[to] === 0) {
+          if (isQuiet) {
             this.killers[ply * 2 + 1] = this.killers[ply * 2];
             this.killers[ply * 2] = m;
-            const p = this.board[from];
-            const hi = (p & 7) * 4096 + from * 64 + to;
-            this.history[hi] = Math.min(500000, this.history[hi] + depth * depth);
+            const histIdx = (mover ? (mover & 7) : PAWN) * 4096 + from * 64 + to;
+            const add = depth * depth;
+            this.history[histIdx] = Math.min(SEARCH.historyMax || 500000, this.history[histIdx] + add);
+            if (prevMove) {
+              const cmIdx = ((prevMove & 63) * 64) + ((prevMove >> 6) & 63);
+              this.countermove[cmIdx] = m;
+            }
           }
           break;
         }
       }
 
-      if (legal === 0) return this.inCheck(us) ? -MATE + ply : 0;
+      if (legal === 0) return inCheck ? -MATE + ply : 0;
+      if (bestScore === -INF) bestScore = staticEval;
 
       let flag = EXACT;
       if (bestScore <= alphaOrig) flag = UPPER;
       else if (bestScore >= beta) flag = LOWER;
-
-      let ts = bestScore;
-      if (ts > MATE - 1000) ts += ply;
-      else if (ts < -MATE + 1000) ts -= ply;
-
-      this.ttUsed[idx] = 1;
-      this.ttKey[idx] = this.hashHi;
-      this.ttScore[idx] = ts;
-      this.ttDepth[idx] = depth;
-      this.ttFlag[idx] = flag;
-      this.ttMove[idx] = bestMove;
+      this._storeTT(depth, bestScore, flag, bestMove, ply);
       return bestScore;
+    }
+
+    _searchRoot(depth, alpha, beta, rootMoves, prevMove) {
+      const alphaOrig = alpha;
+      let bestScore = -INF;
+      let bestMove = 0;
+      let searched = 0;
+      const scoredMoves = [];
+      for (let i = 0; i < rootMoves.length; i++) {
+        const m = rootMoves[i];
+        this._make(m);
+        let score;
+        if (searched === 0) {
+          score = -this.negamax(depth - 1, -beta, -alpha, 1, m);
+        } else {
+          score = -this.negamax(depth - 1, -alpha - 1, -alpha, 1, m);
+          if (!this.stopped && score > alpha && score < beta) {
+            score = -this.negamax(depth - 1, -beta, -alpha, 1, m);
+          }
+        }
+        this._unmake();
+        if (this.stopped) return { stopped: true, bestMove, bestScore, searched, scoredMoves };
+        searched++;
+        scoredMoves.push({ m, score });
+        if (score > bestScore) { bestScore = score; bestMove = m; }
+        if (score > alpha) alpha = score;
+        if (alpha >= beta) break;
+      }
+      let flag = EXACT;
+      if (bestScore <= alphaOrig) flag = UPPER;
+      else if (bestScore >= beta) flag = LOWER;
+      return { stopped: false, bestMove, bestScore, searched, flag, scoredMoves };
+    }
+
+    // Susun maksimal n saran dari root move search yang sama. bestMove selalu
+    // ditaruh pertama; langkah yang belum punya skor search diberi skor statis.
+    _rootSuggestions(rootMoves, scoredMoves, bestMove, bestScore, n) {
+      const scores = {};
+      if (scoredMoves) {
+        for (let i = 0; i < scoredMoves.length; i++) scores[scoredMoves[i].m] = scoredMoves[i].score;
+      }
+      const out = [];
+      const seen = {};
+      const add = (m, sc) => {
+        if (!m || seen[m] || out.length >= n) return;
+        seen[m] = true;
+        out.push({ move: moveToUci(m), score: typeof sc === 'number' && isFinite(sc) ? sc : 0 });
+      };
+      if (bestMove) add(bestMove, bestScore);
+      const rest = [];
+      for (let i = 0; i < rootMoves.length; i++) {
+        const m = rootMoves[i];
+        if (seen[m]) continue;
+        let sc;
+        if (Object.prototype.hasOwnProperty.call(scores, m)) sc = scores[m];
+        else {
+          this._make(m);
+          sc = -this.evaluate();
+          this._unmake();
+        }
+        rest.push({ m, score: sc });
+      }
+      rest.sort((a, b) => b.score - a.score);
+      for (let i = 0; i < rest.length && out.length < n; i++) add(rest[i].m, rest[i].score);
+      return out;
+    }
+
+    _mateFromScore(score) {
+      if (score > MATE - 1000) return Math.ceil((MATE - score) / 2);
+      if (score < -MATE + 1000) return -Math.ceil((MATE + score) / 2);
+      return 0;
     }
 
     search(fen, opts = {}) {
       this.loadFen(fen);
       const movetime = opts.movetime !== undefined ? opts.movetime : 1000;
       const depthLimit = opts.depth && opts.depth > 0 ? opts.depth : 64;
-      this.deadline = movetime > 0 ? Date.now() + movetime : Infinity;
+      const start = Date.now();
+      const minTime = TIME.minMoveTime || 10;
+      if (movetime > minTime) {
+        this.deadline = start + Math.max(1, Math.floor(movetime * (TIME.hardLimitFactor || 0.96)));
+        this.softDeadline = start + Math.max(1, Math.floor(movetime * (TIME.softLimitFactor || 0.58)));
+      } else if (movetime > 0) {
+        this.deadline = start + movetime;
+        this.softDeadline = start + movetime;
+      } else {
+        this.deadline = Infinity;
+        this.softDeadline = Infinity;
+      }
       this.stopped = false;
       this.nodes = 0;
       this.onInfo = opts.onInfo || null;
       this.killers.fill(0);
       this.history.fill(0);
+      this.countermove.fill(0);
       this.maxDepthReached = 0;
-      this.ttUsed.fill(0);
+      this.ttCurAge = (this.ttCurAge + 1) & 0x3f;
+      if (this.ttCurAge === 0) { this.ttCurAge = 1; }
 
-      const start = Date.now();
-      const rootMoves = this.generateLegalMoves();
+      const rootMoves = this._orderMoves(this.generateLegalMoves(), 0, 0, 0);
       if (rootMoves.length === 0) {
         const inChk = this.inCheck(this.side);
         return {
           bestMove: null, bestMoveInt: 0,
           score: inChk ? -MATE : 0,
-          mate: inChk ? 0 : 0, depth: 0, nodes: this.nodes, time: 0
+          mate: 0, depth: 0, nodes: this.nodes, time: 0,
+          suggestions: []
         };
       }
+      if (rootMoves.length === 1) {
+        // Hanya satu langkah legal: langsung kembalikan, kecuali butuh skor.
+      }
 
-      this._orderMoves(rootMoves, 0, 0);
       let bestMoveInt = rootMoves[0];
-      let bestScore = -INF;
+      let bestScore = 0;
       let completedDepth = 0;
+      let prevScore = 0;
+      let suggestions = this._rootSuggestions(rootMoves, null, bestMoveInt, 0, 3);
+      const asp = SEARCH.aspiration || { enabled: true, initialDelta: 25, maxDelta: 500 };
 
       for (let depth = 1; depth <= depthLimit; depth++) {
+        if (completedDepth > 0 && Date.now() >= this.softDeadline) break;
         let alpha = -INF, beta = INF;
-        let bestThis = 0;
-        let bestThisScore = -INF;
-        let first = true;
-        for (let i = 0; i < rootMoves.length; i++) {
-          const m = rootMoves[i];
-          this._make(m);
-          let score;
-          if (first) {
-            score = -this.negamax(depth - 1, -beta, -alpha, 1);
-          } else {
-            score = -this.negamax(depth - 1, -alpha - 1, -alpha, 1);
-            if (!this.stopped && score > alpha && score < beta) {
-              score = -this.negamax(depth - 1, -beta, -alpha, 1);
-            }
-          }
-          this._unmake();
-          if (this.stopped) break;
-          first = false;
-          if (score > bestThisScore) {
-            bestThisScore = score;
-            bestThis = m;
-          }
-          if (score > alpha) alpha = score;
+        if (asp.enabled && depth >= 4 && Math.abs(prevScore) < MATE - 1000) {
+          alpha = Math.max(-INF, prevScore - (asp.initialDelta || 25));
+          beta = Math.min(INF, prevScore + (asp.initialDelta || 25));
         }
-        if (this.stopped) break;
+        let res = null;
+        let delta = asp.initialDelta || 25;
+        for (let tries = 0; tries < 8; tries++) {
+          res = this._searchRoot(depth, alpha, beta, rootMoves, 0);
+          if (res.stopped) break;
+          if (res.bestScore <= alpha && alpha > -INF) {
+            delta = Math.min(asp.maxDelta || 500, delta * 2);
+            alpha = Math.max(-INF, alpha - delta);
+            continue;
+          }
+          if (res.bestScore >= beta && beta < INF) {
+            delta = Math.min(asp.maxDelta || 500, delta * 2);
+            beta = Math.min(INF, beta + delta);
+            continue;
+          }
+          break;
+        }
+        if (!res || res.stopped) break;
         completedDepth = depth;
-        bestMoveInt = bestThis;
-        bestScore = bestThisScore;
+        bestMoveInt = res.bestMove || bestMoveInt;
+        bestScore = res.bestScore;
+        prevScore = bestScore;
         this.maxDepthReached = depth;
+        this._storeTT(depth, bestScore, EXACT, bestMoveInt, 0);
 
-        // Store root result in TT.
-        const idx = this.hashLo & this.ttMask;
-        let ts = bestScore;
-        if (ts > MATE - 1000) ts += 0;
-        else if (ts < -MATE + 1000) ts -= 0;
-        this.ttUsed[idx] = 1;
-        this.ttKey[idx] = this.hashHi;
-        this.ttScore[idx] = ts;
-        this.ttDepth[idx] = depth;
-        this.ttFlag[idx] = EXACT;
-        this.ttMove[idx] = bestMoveInt;
-
-        // Put best move first for next iteration.
         const pos = rootMoves.indexOf(bestMoveInt);
         if (pos > 0) { rootMoves.splice(pos, 1); rootMoves.unshift(bestMoveInt); }
+        suggestions = this._rootSuggestions(rootMoves, res.scoredMoves, bestMoveInt, bestScore, 3);
 
-        const uci = moveToUci(bestMoveInt);
-        let mate = 0;
-        if (bestScore > MATE - 1000) mate = Math.ceil((MATE - bestScore) / 2);
-        else if (bestScore < -MATE + 1000) mate = -Math.ceil((MATE + bestScore) / 2);
         const info = {
-          depth, score: bestScore, mate, bestMove: uci, bestMoveInt,
-          nodes: this.nodes, time: Date.now() - start
+          depth: depth,
+          score: bestScore,
+          mate: this._mateFromScore(bestScore),
+          bestMove: moveToUci(bestMoveInt),
+          bestMoveInt: bestMoveInt,
+          nodes: this.nodes,
+          time: Date.now() - start,
+          nps: Math.round(this.nodes / Math.max(1, (Date.now() - start) / 1000))
         };
         if (this.onInfo) this.onInfo(info);
         if (Math.abs(bestScore) > MATE - 1000) break;
-        if (Date.now() >= this.deadline) break;
+        if (Date.now() >= this.softDeadline) break;
       }
 
-      let mate = 0;
-      if (!completedDepth) bestScore = 0;
-      if (bestScore > MATE - 1000) mate = Math.ceil((MATE - bestScore) / 2);
-      else if (bestScore < -MATE + 1000) mate = -Math.ceil((MATE + bestScore) / 2);
+      if (!completedDepth) {
+        // Waktu habis sebelum depth 1 selesai; tetap kasih langkah legal pertama.
+        bestScore = 0;
+      }
       return {
         bestMove: moveToUci(bestMoveInt), bestMoveInt,
-        score: bestScore, mate, depth: completedDepth,
-        nodes: this.nodes, time: Date.now() - start
+        score: bestScore, mate: this._mateFromScore(bestScore),
+        depth: completedDepth, nodes: this.nodes, time: Date.now() - start,
+        suggestions: suggestions
       };
     }
 
@@ -928,33 +1444,70 @@
       return nodes;
     }
 
-    // Top-N suggestions: mengembalikan N langkah terbaik (dari N=3 default)
-    // dengan skor masing-masing. Skor dihitung dengan search mendalam di depth-1
-    // setelah tiap langkah (full window), jadi urutannya benar-benar.
+    // Top-N saran langkah (default 3). Skor dari sudut pandang pemain yang jalan.
     topMoves(fen, opts = {}, n = 3) {
       this.loadFen(fen);
       this.stopped = false;
-      this.deadline = Infinity;
-      const depth = (opts && opts.depth && opts.depth > 0) ? opts.depth : 4;
-      const rootMoves = this.generateLegalMoves();
-      const scored = [];
-      for (let i = 0; i < rootMoves.length; i++) {
-        const m = rootMoves[i];
-        this._make(m);
-        let val = 0;
-        if (!this.stopped) val = this.negamax(depth - 1, -INF, INF);
-        this._unmake();
-        if (this.stopped) break;
-        scored.push({ move: moveToUci(m), score: -val });
+      const depthLimit = (opts && opts.depth && opts.depth > 0) ? opts.depth : 4;
+      const movetime = opts && opts.movetime !== undefined ? opts.movetime : 0;
+      const start = Date.now();
+      if (movetime > 0) {
+        this.deadline = start + Math.max(1, Math.floor(movetime * (TIME.hardLimitFactor || 0.96)));
+        this.softDeadline = start + Math.max(1, Math.floor(movetime * (TIME.softLimitFactor || 0.58)));
+      } else {
+        this.deadline = Infinity;
+        this.softDeadline = Infinity;
       }
-      scored.sort((a, b) => b.score - a.score);
-      return scored.slice(0, n);
+      this.nodes = 0;
+      this.killers.fill(0);
+      this.history.fill(0);
+      this.countermove.fill(0);
+      this.ttCurAge = (this.ttCurAge + 1) & 0x3f;
+      if (this.ttCurAge === 0) this.ttCurAge = 1;
+
+      let rootMoves = this.generateLegalMoves();
+      if (!rootMoves.length) return [];
+      rootMoves = this._orderMoves(rootMoves, 0, 0, 0);
+
+      // Skor statis cepat untuk semua langkah root: jaminan selalu ada
+      // peringkat/saran yang masuk akal walau waktu habis sebelum depth 1 selesai.
+      const quick = rootMoves.map(m => {
+        this._make(m);
+        const val = -this.evaluate();
+        this._unmake();
+        return { m, score: val };
+      });
+      quick.sort((a, b) => b.score - a.score);
+      let order = quick.map(x => x.m);
+      let results = quick.slice(0, n).map(x => ({ move: moveToUci(x.m), score: x.score }));
+
+      for (let depth = 1; depth <= depthLimit; depth++) {
+        if (Date.now() >= this.softDeadline) break;
+        const iter = [];
+        let aborted = false;
+        for (let i = 0; i < order.length; i++) {
+          const m = order[i];
+          this._make(m);
+          const val = -this.negamax(depth - 1, -INF, INF, 1, m);
+          this._unmake();
+          if (this.stopped) { aborted = true; break; }
+          iter.push({ m, score: val });
+        }
+        if (aborted || !iter.length) break;
+        iter.sort((a, b) => b.score - a.score);
+        order = iter.map(x => x.m);
+        results = iter.slice(0, n).map(x => ({ move: moveToUci(x.m), score: x.score }));
+        if (Date.now() >= this.softDeadline) break;
+        if (results.length && Math.abs(results[0].score) > MATE - 1000) break;
+      }
+      return results;
     }
   }
 
   ChessEngine.WHITE = WHITE;
   ChessEngine.BLACK = BLACK;
   ChessEngine.MATE = MATE;
+  ChessEngine.PARAMS = PARAMS;
   ChessEngine.moveToUci = moveToUci;
   ChessEngine.uciToMove = uciToMove;
   return ChessEngine;

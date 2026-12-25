@@ -83,8 +83,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             Window w = getWindow();
-            w.setStatusBarColor(Color.parseColor("#0d1117"));
-            w.setNavigationBarColor(Color.parseColor("#0d1117"));
+            w.setStatusBarColor(Color.parseColor("#0a0908"));
+            w.setNavigationBarColor(Color.parseColor("#0a0908"));
         }
         userscript = readAsset("chesscom-engine.user.js");
 
@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
         }
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#0d1117"));
+        webView.setBackgroundColor(Color.parseColor("#0a0908"));
         setContentView(webView);
         configureWebView();
         webView.loadUrl(START_URL);

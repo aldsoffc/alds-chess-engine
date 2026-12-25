@@ -220,6 +220,96 @@ function makeEnv() {
   await env.sleep(1800);
   console.log('DOM fallback hero:', best.textContent, '| status:', status.textContent, '| debug:', panel.querySelector('#tts-debug').textContent);
   if (best.textContent !== 'a1a8') throw new Error('DOM fallback expected a1a8, got ' + best.textContent);
+
+  // Engine topMoves quick fallback: always 3 suggestions even in complex position with tight time
+  {
+    const tmEngine = new Engine();
+    const tm = tmEngine.topMoves('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', { depth: 10, movetime: 250 }, 3);
+    if (tm.length !== 3) throw new Error('topMoves should return 3 moves, got ' + tm.length);
+    if (!tm.every(x => typeof x.score === 'number' && isFinite(x.score))) throw new Error('topMoves produced non-finite score');
+    const sr = tmEngine.search('r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1', { depth: 6, movetime: 350 });
+    if (!sr.suggestions || sr.suggestions.length !== 3) throw new Error('search suggestions should be 3, got ' + (sr.suggestions && sr.suggestions.length));
+    if (sr.suggestions[0].move !== sr.bestMove) throw new Error('search suggestion #1 mismatch: ' + sr.suggestions[0].move + ' vs ' + sr.bestMove);
+  }
+
+  // ---- 1.1.6 UI checks ----
+  const styleEl = env.doc.getElementById('tts-engine-style');
+  if (!styleEl) throw new Error('style not injected');
+  const css = styleEl.textContent;
+  for (const tok of ['#0a0908', '#c9a24b', '#efe6d5', 'Playfair Display', 'border-radius: 24px', 'tts-phase-override', 'tts-phase-endgame', 'tts-phase-boot']) {
+    if (!css.includes(tok)) throw new Error('CSS missing ' + tok);
+  }
+  for (const id of ['tts-phase', 'tts-engine-toggle', 'tts-time', 'tts-time-slider', 'tts-depth-in', 'tts-depth-slider', 'tts-info', 'tts-top3']) {
+    if (!panel.querySelector('#' + id)) throw new Error('missing element #' + id);
+  }
+  const html = panel.innerHTML;
+  for (const tok of ['0.5s', '15s', 'value="2"', 'value="10"', 'Tactical Assist Core', 'ENGINE', 'tts-logo', '♞', 'data:image/png;base64,']) {
+    if (!html.includes(tok)) throw new Error('panel HTML missing ' + tok);
+  }
+  // arrow glow + 3 warna (biru/kuning/merah), bentuk line+polygon murni
+  const firstArrow = env.doc.getElementById('tts-engine-arrow');
+  if (!firstArrow || !firstArrow.innerHTML.includes('<svg') || !firstArrow.innerHTML.includes('<line') ||
+      !firstArrow.innerHTML.includes('<polygon') || !firstArrow.innerHTML.includes('#4db4ff') ||
+      !firstArrow.innerHTML.includes('tts-arrow-glow')) {
+    throw new Error('arrow layer / glow / blue color missing');
+  }
+  if (!firstArrow.innerHTML.includes('#ffd84d') || !firstArrow.innerHTML.includes('#ff6b6b')) {
+    throw new Error('yellow/red arrows missing');
+  }
+  if (firstArrow.style.position !== 'fixed' || firstArrow.style.zIndex !== '2147483647') {
+    throw new Error('arrow layer not fixed on top');
+  }
+  // suggestion list follows engine order & colors, always up to 3 and #1 == hero best
+  const top3 = panel.querySelector('#tts-top3');
+  if (!top3.innerHTML.includes('tts-sug-0') || !top3.innerHTML.includes('1.')) {
+    throw new Error('suggestion list not rendered: ' + top3.innerHTML);
+  }
+  const sugMatches = top3.innerHTML.match(/class="tts-sug tts-sug-[0-2]"/g) || [];
+  if (sugMatches.length !== 3) throw new Error('expected 3 suggestions, got ' + sugMatches.length + ': ' + top3.innerHTML);
+  const firstSug = top3.innerHTML.match(/<span class="tts-sug-main">1\.([a-h][1-8][a-h][1-8][qrbn]?)<\/span>/);
+  if (!firstSug || firstSug[1] !== best.textContent) {
+    throw new Error('suggestion #1 mismatch: ' + (firstSug && firstSug[1]) + ' vs hero ' + best.textContent);
+  }
+  if (!firstArrow.innerHTML.includes('<line') || !firstArrow.innerHTML.includes('<polygon')) {
+    throw new Error('arrow missing after result');
+  }
+  // minimize + open again
+  const minBtn = panel.querySelector('#tts-min');
+  minBtn.dispatch('click');
+  if (!panel.classList.contains('tts-min')) throw new Error('minimize failed');
+  panel.dispatch('click');
+  if (panel.classList.contains('tts-min')) throw new Error('reopen via logo click failed');
+  minBtn.dispatch('click');
+  if (!panel.classList.contains('tts-min')) throw new Error('minimize failed (2)');
+  minBtn.dispatch('click');
+  if (panel.classList.contains('tts-min')) throw new Error('reopen failed');
+  // info popover
+  panel.querySelector('#tts-info').dispatch('click');
+  if (!panel.classList.contains('tts-info-open')) throw new Error('info panel not opening');
+  // time dropdown <-> slider sync
+  const timeSel = panel.querySelector('#tts-time');
+  const timeSl = panel.querySelector('#tts-time-slider');
+  timeSel.value = '3000'; timeSel.dispatch('change');
+  if (timeSl.value !== '2') throw new Error('time slider not synced: ' + timeSl.value);
+  timeSl.value = '5'; timeSl.dispatch('input');
+  if (timeSel.value !== '15000') throw new Error('time select not synced: ' + timeSel.value);
+  // depth dropdown <-> slider sync (max 10)
+  const depthSel = panel.querySelector('#tts-depth-in');
+  const depthSl = panel.querySelector('#tts-depth-slider');
+  depthSel.value = '8'; depthSel.dispatch('change');
+  if (depthSl.value !== '3') throw new Error('depth slider not synced: ' + depthSl.value);
+  depthSl.value = '4'; depthSl.dispatch('input');
+  if (depthSel.value !== '10') throw new Error('depth select not synced: ' + depthSel.value);
+  if (depthSel.innerHTML.includes('value="14"') || depthSel.innerHTML.includes('value="18"')) {
+    throw new Error('depth > 10 option still present');
+  }
+  // engine toggle OFF + ON
+  const engToggle = panel.querySelector('#tts-engine-toggle');
+  engToggle.checked = false; engToggle.dispatch('change');
+  if (panel.querySelector('#tts-engine-state').textContent !== 'OFF') throw new Error('engine state OFF not shown');
+  engToggle.checked = true; engToggle.dispatch('change');
+  if (panel.querySelector('#tts-engine-state').textContent !== 'ON') throw new Error('engine state ON not shown');
+  console.log('UI 1.1.6 checks: theme, logo, phase badges, arrows glow, suggestions, minimize/reopen, time/depth sync, engine toggle OK');
   console.log('ALL SMOKE TESTS PASSED');
   process.exit(0);
 })().catch(err => { console.error('SMOKE TEST FAILED:', err); process.exit(1); });
