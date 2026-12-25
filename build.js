@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 const root = __dirname;
 const paramsPath = path.join(root, 'params.h');
@@ -47,4 +48,26 @@ if (fs.existsSync(androidDir)) {
   fs.mkdirSync(assetsDir, { recursive: true });
   fs.writeFileSync(path.join(assetsDir, 'chesscom-engine.user.js'), output, 'utf8');
   console.log('Synced android/assets/chesscom-engine.user.js');
+}
+
+// Build ekstensi browser (Chrome/Edge/Firefox) dari userscript yang sama.
+const extDir = path.join(root, 'browser-extension');
+if (fs.existsSync(extDir)) {
+  const manifestPath = path.join(extDir, 'manifest.json');
+  if (fs.existsSync(manifestPath)) {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    manifest.version = pkg.version;
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+    fs.writeFileSync(path.join(extDir, 'content.js'), output, 'utf8');
+    console.log('Synced browser-extension/content.js (v' + manifest.version + ')');
+  }
+  const zipPath = path.join(root, 'alds-chess-extension.zip');
+  try { fs.unlinkSync(zipPath); } catch (_) {}
+  const zr = spawnSync('zip', ['-qr', zipPath, 'manifest.json', 'content.js', 'icons'], { cwd: extDir });
+  if (zr.status === 0) {
+    console.log('Built alds-chess-extension.zip (' + (fs.statSync(zipPath).size / 1024).toFixed(1) + ' KB)');
+  } else {
+    console.warn('Gagal membuat alds-chess-extension.zip:', (zr.stderr || '').toString().trim());
+  }
 }

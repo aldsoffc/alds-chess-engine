@@ -43,7 +43,8 @@
 | Platform | File | Keterangan |
 |---|---|---|
 | **Android** | [**`chesscom-engine.apk`**](https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/chesscom-engine.apk) | Versi 1.1.6 · ±550 KB · Android 7.0 ke atas · [semua rilis](https://github.com/aldsoffc/alds-chess-engine/releases) |
-| **PC/Laptop** | [**`chesscom-engine.user.js`**](https://github.com/aldsoffc/alds-chess-engine/blob/main/chesscom-engine.user.js) | Versi 1.1.6 · userscript untuk Chrome/Edge/Firefox via Tampermonkey/Violentmonkey |
+| **PC/Laptop** | [**`alds-chess-extension.zip`**](https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/alds-chess-extension.zip) | Ekstensi browser siap pakai (Chrome/Edge/Firefox) · versi 1.1.6 · tanpa Tampermonkey |
+| **PC/Laptop (userscript)** | [**`chesscom-engine.user.js`**](https://github.com/aldsoffc/alds-chess-engine/blob/main/chesscom-engine.user.js) | Alternatif versi 1.1.6 via Tampermonkey/Violentmonkey |
 
 ---
 
@@ -62,20 +63,31 @@
 
 ---
 
-## 💻 Pakai di PC/Laptop (Userscript)
+## 💻 Pakai di PC/Laptop (Ekstensi Browser)
 
-Bisa dimainkan di Windows/Linux pakai browser **Chrome, Edge, atau Firefox**:
+Bisa dimainkan di Windows/Linux pakai browser **Chrome, Edge, atau Firefox** tanpa perlu Tampermonkey.
 
-1. Install ekstensi **Tampermonkey** atau **Violentmonkey** di browser.
-2. Buka file [`chesscom-engine.user.js`](https://github.com/aldsoffc/alds-chess-engine/blob/main/chesscom-engine.user.js) (klik **Raw** lalu copy semua isinya), atau buka link raw-nya langsung:
-   `https://raw.githubusercontent.com/aldsoffc/alds-chess-engine/main/chesscom-engine.user.js`
-3. Kalau ekstensi menampilkan halaman **Install**, klik **Install**. Kalau tidak, buka dashboard ekstensi → **Create a new script** → hapus isi default → paste isi file → **Ctrl+S**.
-4. Pastikan script dalam keadaan **Enabled / aktif**.
-5. Buka `https://www.chess.com/play/online` atau papan analisis, refresh halaman, lalu login.
+### Chrome / Edge
+1. Download [`alds-chess-extension.zip`](https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/alds-chess-extension.zip), lalu **extract** ke folder biasa.
+2. Buka `chrome://extensions` (Chrome) atau `edge://extensions` (Edge).
+3. Aktifkan **Developer mode**.
+4. Klik **Load unpacked** → pilih folder hasil extract tadi.
+5. Buka `https://www.chess.com/play/online` atau papan analisis, lalu refresh halaman dan login.
 6. Panel **Alds Chess Engine** muncul di kanan bawah. Kalau cuma tampil logo kecil, klik logo untuk membuka panel.
 7. Cara pakainya sama seperti versi Android: pilih Thinking Time/Depth, lihat 3 saran + panah, dan atur Auto-play lewat ikon `i`.
 
-> Tidak perlu install APK di PC. Cukup browser + ekstensi userscript.
+### Firefox
+1. Download zip dan extract, lalu buka `about:debugging#/runtime/this-firefox`.
+2. Klik **Load Temporary Add-on** → pilih `manifest.json` dari folder hasil extract.
+3. Buka chess.com dan refresh halaman. Untuk pemasangan permanen di Firefox, ekstensi perlu ditandatangani lewat AMO.
+
+### Alternatif: userscript (Tampermonkey/Violentmonkey)
+1. Install ekstensi **Tampermonkey** atau **Violentmonkey** di browser.
+2. Buka `https://raw.githubusercontent.com/aldsoffc/alds-chess-engine/main/chesscom-engine.user.js` — kalau muncul halaman **Install**, klik **Install**.
+3. Kalau tidak muncul, buka dashboard ekstensi → **Create a new script** → paste isi [`chesscom-engine.user.js`](https://github.com/aldsoffc/alds-chess-engine/blob/main/chesscom-engine.user.js) → **Ctrl+S**.
+4. Pastikan script aktif, lalu buka chess.com dan refresh halaman.
+
+> Tidak perlu install APK di PC. Cukup browser + ekstensi (zip) atau userscript.
 
 ---
 

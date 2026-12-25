@@ -4,3 +4,5 @@ android/assets/
 *.log
 *.idsig
 .DS_Store
+browser-extension/content.js
+alds-chess-extension.zip
