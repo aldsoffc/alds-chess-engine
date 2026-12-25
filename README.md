@@ -5,13 +5,13 @@
 <h1 align="center">Alds Chess Engine</h1>
 
 <p align="center">
-  Asisten analisis catur untuk chess.com — jalan langsung di HP Android, tanpa kirim posisi ke server luar.
+  Asisten analisis catur untuk chess.com — jalan langsung di HP Android atau PC/laptop lewat browser, tanpa kirim posisi ke server luar.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/versi-1.1.6-22e584?style=flat-square" alt="versi">
   <img src="https://img.shields.io/github/v/release/aldsoffc/alds-chess-engine?style=flat-square&color=22e584" alt="rilis">
-  <img src="https://img.shields.io/badge/platform-Android-0d1117?style=flat-square" alt="platform">
+  <img src="https://img.shields.io/badge/platform-Android%20%7C%20PC-0d1117?style=flat-square" alt="platform">
   <img src="https://img.shields.io/badge/status-aktif-22e584?style=flat-square" alt="status">
 </p>
 
@@ -25,6 +25,7 @@
 
 ## ✨ Fitur
 
+- **Bisa dipakai di Android & PC/laptop** — nikmati engine lewat APK Android atau userscript di browser (Chrome/Edge/Firefox) dengan Tampermonkey/Violentmonkey.
 - **Analisis langsung di papan chess.com** — langkah terbaik muncul otomatis saat kamu bermain atau membuka papan analisis.
 - **Engine catur kuat dan responsif** — analisis berjalan langsung di perangkat dengan evaluasi akurat dan pencarian mendalam.
 - **3 saran langkah + panah berwarna** — saran ditampilkan berurutan (`1.`, `2.`, `3.`) dan sinkron dengan langkah terbaik + auto-play; panah di papan berwarna biru, kuning, dan merah dengan efek glow.
@@ -42,6 +43,7 @@
 | Platform | File | Keterangan |
 |---|---|---|
 | **Android** | [**`chesscom-engine.apk`**](https://github.com/aldsoffc/alds-chess-engine/releases/latest/download/chesscom-engine.apk) | Versi 1.1.6 · ±550 KB · Android 7.0 ke atas · [semua rilis](https://github.com/aldsoffc/alds-chess-engine/releases) |
+| **PC/Laptop** | [**`chesscom-engine.user.js`**](https://github.com/aldsoffc/alds-chess-engine/blob/main/chesscom-engine.user.js) | Versi 1.1.6 · userscript untuk Chrome/Edge/Firefox via Tampermonkey/Violentmonkey |
 
 ---
 
@@ -57,6 +59,23 @@
 > **Update manual ke 1.1.6:** install APK 1.1.6 di atas versi lama — package & signing key sama dan versionCode naik (9), jadi **nggak perlu hapus aplikasi**; data dan login nggak hilang.
 >
 > Setelah pakai **1.1.6**, update berikutnya tinggal lewat dialog **Update tersedia** di dalam aplikasi: tap **Update sekarang** → izinkan **Install unknown apps** untuk Alds Chess Engine sekali → tap **Install**. Nggak perlu download manual lagi.
+
+---
+
+## 💻 Pakai di PC/Laptop (Userscript)
+
+Bisa dimainkan di Windows/Linux pakai browser **Chrome, Edge, atau Firefox**:
+
+1. Install ekstensi **Tampermonkey** atau **Violentmonkey** di browser.
+2. Buka file [`chesscom-engine.user.js`](https://github.com/aldsoffc/alds-chess-engine/blob/main/chesscom-engine.user.js) (klik **Raw** lalu copy semua isinya), atau buka link raw-nya langsung:
+   `https://raw.githubusercontent.com/aldsoffc/alds-chess-engine/main/chesscom-engine.user.js`
+3. Kalau ekstensi menampilkan halaman **Install**, klik **Install**. Kalau tidak, buka dashboard ekstensi → **Create a new script** → hapus isi default → paste isi file → **Ctrl+S**.
+4. Pastikan script dalam keadaan **Enabled / aktif**.
+5. Buka `https://www.chess.com/play/online` atau papan analisis, refresh halaman, lalu login.
+6. Panel **Alds Chess Engine** muncul di kanan bawah. Kalau cuma tampil logo kecil, klik logo untuk membuka panel.
+7. Cara pakainya sama seperti versi Android: pilih Thinking Time/Depth, lihat 3 saran + panah, dan atur Auto-play lewat ikon `i`.
+
+> Tidak perlu install APK di PC. Cukup browser + ekstensi userscript.
 
 ---
 
