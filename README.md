@@ -25,7 +25,7 @@
 
 ## ✨ Fitur
 
-- **Bisa dipakai di Android & PC/laptop** — nikmati engine lewat APK Android atau userscript di browser (Chrome/Edge/Firefox) dengan Tampermonkey/Violentmonkey.
+- **Bisa dipakai di Android & PC/laptop** — nikmati engine lewat APK Android, userscript atau eksistensi di browser (Chrome/Edge/Firefox) dengan Tampermonkey/Violentmonkey.
 - **Analisis langsung di papan chess.com** — langkah terbaik muncul otomatis saat kamu bermain atau membuka papan analisis.
 - **Engine catur kuat dan responsif** — analisis berjalan langsung di perangkat dengan evaluasi akurat dan pencarian mendalam.
 - **3 saran langkah + panah berwarna** — saran ditampilkan berurutan (`1.`, `2.`, `3.`) dan sinkron dengan langkah terbaik + auto-play; panah di papan berwarna biru, kuning, dan merah dengan efek glow.
